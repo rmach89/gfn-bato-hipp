@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 GREEN = (118, 185, 0)
 LIME = (150, 215, 40)
-VERSION = 2  # bump to redraw every box after a design change (2: wide key art shown whole)
+VERSION = 3  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge)
 
 
 def _font(size):
@@ -185,11 +185,25 @@ def _icon_touch(s):
 
 ICONS = {"mkb": _icon_mkb, "touch": _icon_touch}
 
+# the store a GeForce NOW game plays from, as a badge with its name (plain
+# lettering, in the same dark tile as the control badges), first in the row
+STORE_LABELS = {
+    "STEAM": "STEAM", "EPIC": "EPIC", "EPIC_GAMES_STORE": "EPIC", "UPLAY": "UBISOFT", "UBISOFT": "UBISOFT",
+    "UBISOFT_CONNECT": "UBISOFT", "EA_APP": "EA", "ORIGIN": "EA", "BATTLENET": "BATTLE.NET", "BATTLE_NET": "BATTLE.NET",
+    "GOG": "GOG", "XBOX": "XBOX", "MICROSOFT": "XBOX", "MICROSOFT_STORE": "XBOX",
+}
 
-def badges(face, features, art_box, size=BADGE, gap=6, margin=20):
-    """The control badges in the bottom-left corner of art_box on face (in place)."""
+
+def store_label(store):
+    return STORE_LABELS.get(str(store or "").upper().replace("-", "_").replace(" ", "_"), "")
+
+
+def badges(face, features, art_box, size=BADGE, gap=6, margin=20, store=None):
+    """The badges in the bottom-left corner of art_box on face (in place): the
+    store the game plays from (its name), then the control badges."""
     feats = [f for f in FEATURES if f in (features or ())]
-    if not feats:
+    label = store_label(store)
+    if not feats and not label:
         return
     d = ImageDraw.Draw(face)
     k = size / 112                       # the edge, corners and shadow keep the same look at any size
@@ -197,28 +211,35 @@ def badges(face, features, art_box, size=BADGE, gap=6, margin=20):
     e = q(5, 2)
     y1 = art_box[3] - margin
     y0 = y1 - size
+    # the store's name: as wide as it needs, the same height as the others
+    font = _font(max(8, round(size * 0.42)))
+    items = ([("store", int(d.textlength(label, font=font)) + 2 * max(4, round(size * 0.3)))] if label else []) + \
+            [(f, size) for f in feats]
     x = art_box[0] + margin + e
     sh = Image.new("L", face.size, 0)
-    for _ in feats:
-        ImageDraw.Draw(sh).rounded_rectangle([x + q(3), y0 + q(6), x + size + q(3), y1 + q(6)], radius=q(18), fill=120)
-        x += size + gap + 2 * e
+    for _, w in items:
+        ImageDraw.Draw(sh).rounded_rectangle([x + q(3), y0 + q(6), x + w + q(3), y1 + q(6)], radius=q(18), fill=120)
+        x += w + gap + 2 * e
     face.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(q(8))))
     x = art_box[0] + margin + e
-    for f in feats:
-        d.rounded_rectangle([x - e, y0 - e, x + size + e, y1 + e], radius=q(22), fill="white")
-        d.rounded_rectangle([x, y0, x + size, y1], radius=q(17), fill=(22, 22, 22))
-        ic = ICONS[f](int(size * 0.8))
-        face.paste(ic, (x + (size - ic.width) // 2, y0 + (size - ic.height) // 2), ic)
-        x += size + gap + 2 * e
+    for f, w in items:
+        d.rounded_rectangle([x - e, y0 - e, x + w + e, y1 + e], radius=q(22), fill="white")
+        d.rounded_rectangle([x, y0, x + w, y1], radius=q(17), fill=(22, 22, 22))
+        if f == "store":
+            d.text((x + w / 2, (y0 + y1) / 2), label, font=font, fill="white", anchor="mm")
+        else:
+            ic = ICONS[f](int(size * 0.8))
+            face.paste(ic, (x + (size - ic.width) // 2, y0 + (size - ic.height) // 2), ic)
+        x += w + gap + 2 * e
 
 
-def flat(cover, features, width=480):
-    """The flat box art with the control badges, for the list when 3D boxes are off."""
+def flat(cover, features, width=480, store=None):
+    """The flat box art with the badges, for the list when 3D boxes are off."""
     img = cover.convert("RGB")
     if img.width != width:
         img = img.resize((width, round(img.height * width / img.width)), Image.Resampling.LANCZOS)
     k = width / 640
-    badges(img, features, (0, 0, img.width, img.height), size=round(38 * k), gap=round(6 * k), margin=round(20 * k))
+    badges(img, features, (0, 0, img.width, img.height), size=round(38 * k), gap=round(6 * k), margin=round(20 * k), store=store)
     return img
 
 
@@ -263,7 +284,7 @@ def top_banner(img):
     return False
 
 
-def _front(cover, logo, W=640, H=960, rating=None, features=None):
+def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
     face = Image.new("RGB", (W, H), (6, 6, 6))
     head, edge = 86, 11
     d = ImageDraw.Draw(face)
@@ -300,7 +321,7 @@ def _front(cover, logo, W=640, H=960, rating=None, features=None):
                            centering=(0.5, 0.0) if top_banner(rgb) else (0.5, 0.5))
     face.paste(art, (edge, head + 5))
     _tile(face, rating, (edge, head + 5, edge + art.width, head + 5 + art.height))
-    badges(face, features, (edge, head + 5, edge + art.width, head + 5 + art.height))
+    badges(face, features, (edge, head + 5, edge + art.width, head + 5 + art.height), store=store)
     return _round(face, 16)
 
 
@@ -329,9 +350,10 @@ def _spine(title, logo, W=58, H=960):
     return _round(sp, 10)
 
 
-def make(cover, title, logo, out_w=500, rating=None, features=None):
+def make(cover, title, logo, out_w=500, rating=None, features=None, store=None):
     """rating: (age, label) from Sync-GameList.py, e.g. (13, "ESRB T"); None = no tile.
-    features: what the game can be played with besides a controller ("mkb", "touch")."""
+    features: what the game can be played with besides a controller ("mkb", "touch").
+    store: the store the game plays from (GeForce NOW's name for it, e.g. "STEAM"), shown as a badge."""
     S = 2
     CW, CH = 620 * S, 910 * S
     canvas = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
@@ -343,7 +365,7 @@ def make(cover, title, logo, out_w=500, rating=None, features=None):
     sh = sh.filter(ImageFilter.GaussianBlur(10 * S))
     canvas.paste((0, 0, 0, 255), (0, 0), sh)
     canvas.alpha_composite(_warp(_spine(title, logo), spine_q, (CW, CH)))
-    canvas.alpha_composite(_warp(_front(cover, logo, rating=rating, features=features), front_q, (CW, CH)))
+    canvas.alpha_composite(_warp(_front(cover, logo, rating=rating, features=features, store=store), front_q, (CW, CH)))
     # a soft gloss across the cover, and light catching the case edges
     gloss = Image.new("L", (CW, CH), 0)
     ImageDraw.Draw(gloss).polygon([(sx1, 10 * S), (sx1 + 260 * S, 22 * S), (sx1 + 40 * S, 896 * S), (sx1, 898 * S)], fill=30)
