@@ -12,6 +12,6 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - Box art, clear logos, release dates, ratings, players and kid-friendly flags from the LaunchBox Games Database.
 - 3D game boxes in GeForce NOW green (LaunchBox's box scans, Steam's tall covers or NVIDIA's key art).
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
-- Sign-in help: opens NVIDIA's sign-in page in a browser on the machine, and Settings can install Firefox for it.
+- No web browser: NVIDIA's sign-in page opens in the add-on's own fullscreen sign-in window, with the controller and an on-screen keyboard, on Xbox Cloud Gaming's or Amazon Luna's engine.
 - GeForce NOW Settings and Uninstaller in F1 → Applications; Launch Single Game (optional).
 - 64-bit PCs and Steam Deck only (NVIDIA's Linux app isn't made for ARM).
