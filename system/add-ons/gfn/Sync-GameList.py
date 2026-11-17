@@ -27,8 +27,11 @@ Where the games come from (nothing is sent but the request for the list):
   - all games and the details: NVIDIA's public game catalog
     (games.geforce.com/graphql, the one GeForce NOW's own pages use), with
     NVIDIA's plain list of supported games as a fallback.
-  - tall box art for the 3D cases: Steam's library picture for Steam games
-    (store.steampowered.com's own image server), else NVIDIA's key art.
+  - the LaunchBox Games Database (launchbox.py): box art, clear logos,
+    backgrounds, release dates, ratings, players and descriptions. Turn it
+    off with "launchbox": false.
+  - tall box art for the 3D cases: LaunchBox's box scan, else Steam's library
+    picture for Steam games, else NVIDIA's key art.
 
 Only files this script made are ever removed; play counts, favourites and
 hidden games set in EmulationStation are kept. Two runs never overlap.
@@ -36,6 +39,8 @@ hidden games set in EmulationStation are kept. Two runs never overlap.
 import fcntl, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import launchbox
 
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 ROMS = os.environ.get("GFN_ROMS", "/userdata/roms/gfn")
@@ -75,7 +80,7 @@ STORES = {"STEAM": "Steam", "EPIC": "Epic Games Store", "EPIC_GAMES_STORE": "Epi
 # when "all" lists a game sold on several stores, the one it starts from
 STORE_ORDER = ["STEAM", "EPIC", "EPIC_GAMES_STORE", "XBOX", "MICROSOFT", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP",
                "BATTLENET", "BATTLE_NET", "GOG"]
-OUR_PICTURE = re.compile(r"^(\d+)-(image|cover|fanart|box3d)\.(jpg|png|webp)(\.tmp(\.png|\.jpg)?)?$")
+OUR_PICTURE = re.compile(r"^(\d+)-(image|cover|fanart|marquee|box3d)\.(jpg|png|webp)(\.tmp(\.png|\.jpg)?)?$")
 BOX_VERSION_FALLBACK = 1
 
 
@@ -389,6 +394,33 @@ def all_games(c):
     return out
 
 
+def add_launchbox(games, c):
+    """Box art, logos, dates, ratings and players from the LaunchBox Games
+    Database, for every game it knows (by name)."""
+    want = {g["title"] for g in games.values()}
+    cached = read_json(CATALOG_CACHE, {})
+    if cached.get("source") == "catalog":
+        want |= {str(i.get("title") or "") for i in cached.get("items", []) if i.get("title")}
+    lb = launchbox.load(FILES, c, log, sorted(t for t in want if t))
+    if not lb:
+        return
+    hit = 0
+    for g in games.values():
+        rec = launchbox.find(lb, g["title"])
+        if not rec:
+            continue
+        hit += 1
+        g["lb"] = rec
+        for ours, theirs in (("desc", "desc"), ("developer", "developer"), ("publisher", "publisher")):
+            if not g.get(ours) and rec.get(theirs):
+                g[ours] = rec[theirs]
+        if not g.get("genre") and rec.get("genres"):
+            g["genre"] = ", ".join(rec["genres"])
+        if not g.get("steam") and str(rec.get("steam") or "").isdigit():
+            g["steam"] = rec["steam"]
+    log(f"LaunchBox Games Database: {hit} of {len(games)} games found")
+
+
 def enrich(games, c):
     """Fill in what your library's pages left out (description, genre...) from the
     catalog, if a copy of it is already here (it isn't fetched just for this)."""
@@ -450,21 +482,33 @@ def fetch_image(job):
 
 
 def picture_jobs(games, want3d, light):
+    """What to download for each game: its picture (NVIDIA's key art, else
+    LaunchBox's), the tall cover for the 3D box (LaunchBox's box scan, Steam's
+    tall picture, NVIDIA's box art), the logo (LaunchBox's clear logo) and the
+    background (NVIDIA's hero picture, else LaunchBox's fanart; not with every
+    game listed, to save space)."""
     free_mb = shutil.disk_usage(ROMS).free // (1024 * 1024)
+    lbu = launchbox.image_url
     jobs = []
     for k, g in games.items():
         im = g["images"]
-        key = im.get("KEY_ART") or im.get("GAME_BOX_ART") or im.get("TV_BANNER")
+        lbi = (g.get("lb") or {}).get("images", {})
+        key = [u for u in (im.get("KEY_ART"), im.get("TV_BANNER"), lbu(lbi["fanart"]) if lbi.get("fanart") else "",
+                           im.get("GAME_BOX_ART"), lbu(lbi["box"]) if lbi.get("box") else "") if u]
         if free_mb > 100 and key:
-            jobs.append(([key], os.path.join(IMAGES, f"{k}-image")))
+            jobs.append((key, os.path.join(IMAGES, f"{k}-image")))
+        if free_mb > 100 and lbi.get("logo"):
+            jobs.append(([lbu(lbi["logo"])], os.path.join(IMAGES, f"{k}-marquee")))
         if want3d and free_mb > 200:
-            tall = [u.format(id=g["steam"]) for u in STEAM_ART] if g.get("steam") else []
+            tall = [lbu(lbi["box"])] if lbi.get("box") else []
+            tall += [u.format(id=g["steam"]) for u in STEAM_ART] if g.get("steam") else []
             if im.get("GAME_BOX_ART"):
                 tall.append(im["GAME_BOX_ART"])
             if tall:
                 jobs.append((tall, os.path.join(IMAGES, f"{k}-cover")))
-        if not light and free_mb > 400 and im.get("HERO_IMAGE"):
-            jobs.append(([im["HERO_IMAGE"]], os.path.join(IMAGES, f"{k}-fanart")))
+        back = [u for u in (im.get("HERO_IMAGE"), lbu(lbi["fanart"]) if lbi.get("fanart") else "") if u]
+        if not light and free_mb > 400 and back:
+            jobs.append((back, os.path.join(IMAGES, f"{k}-fanart")))
     return jobs
 
 
@@ -677,7 +721,7 @@ def list_games(games, boxes, state):
         desc = g.get("desc") or f"{g['title']} on GeForce NOW."
         sub(e, "desc", desc + (f"\n\nPlays from your {store} library." if store and store != "Free to play" else ""))
         pics = {}
-        for kind in ("image", "cover", "fanart"):
+        for kind in ("image", "cover", "fanart", "marquee"):
             p = have(os.path.join(IMAGES, f"{k}-{kind}"))
             if p:
                 pics[kind] = "./images/" + os.path.basename(p)
@@ -686,6 +730,16 @@ def list_games(games, boxes, state):
         sub(e, "image", pics.get("box3d") or pics.get("cover") or pics.get("image"))
         sub(e, "thumbnail", pics.get("image") or pics.get("cover"))
         sub(e, "fanart", pics.get("fanart"))
+        sub(e, "marquee", pics.get("marquee"))
+        lb = g.get("lb") or {}
+        try:   # LaunchBox's community rating (out of 5) as EmulationStation's 0-1
+            sub(e, "rating", f"{min(5.0, float(lb['rating'])) / 5:.2f}")
+        except (KeyError, TypeError, ValueError):
+            pass
+        rd = re.match(r"^(\d{4})(?:-(\d{2})-(\d{2}))?", str(lb.get("released") or ""))
+        if rd:
+            sub(e, "releasedate", f"{rd.group(1)}{rd.group(2) or '01'}{rd.group(3) or '01'}T000000")
+        sub(e, "players", lb.get("players"))
         sub(e, "developer", g.get("developer"))
         sub(e, "publisher", g.get("publisher"))
         sub(e, "genre", g.get("genre"))
@@ -694,6 +748,10 @@ def list_games(games, boxes, state):
             v = before.findtext(t) if before is not None else None
             if v:
                 sub(e, t, v)
+        # kid-friendly from LaunchBox's ESRB rating (E and E10+), unless set in EmulationStation
+        esrb = str(lb.get("esrb") or "").upper()
+        if e.find("kidgame") is None and esrb and not esrb.startswith("RP"):
+            sub(e, "kidgame", "true" if esrb.startswith("E") else "false")
         state["games"][k] = {"file": rel, "title": name, "images": list(pics.values())}
     write_gamelist(root)
 
@@ -791,6 +849,8 @@ def main():
         if not games:
             raise RuntimeError("NVIDIA's game catalog came back empty")
     log(f"{len(games)} games ({mode}).")
+    if games:
+        add_launchbox(games, c)
 
     # the games first, with the pictures already here; then the pictures
     old_boxes = {k: os.path.join(IMAGES, f"{k}-box3d.png") for k in games

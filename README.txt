@@ -18,7 +18,7 @@ Xcloud and Luna each run an app of their own. This add-on doesn't: **NVIDIA's ow
 |---|---|---|
 | Install | Adds NVIDIA's Flatpak repository and installs `com.nvidia.geforcenow` | |
 | Carousel | The GeForce NOW system, logo, background, F1 shortcuts | |
-| Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes | Your library and NVIDIA's game catalog |
+| Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes (art and details also from the LaunchBox Games Database) | Your library and NVIDIA's game catalog |
 | Starting a game | Opens NVIDIA's app straight into that game | Sign-in, queue, streaming |
 | Exiting | Hold **View + Menu** (Select + Start): the app closes | |
 | Stream quality, resolution, frame rate | | NVIDIA's own Settings |
@@ -34,7 +34,8 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
   - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
   - **Off**: just GeForce NOW itself.
   - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
-- **3D game boxes**: a black case with the GeForce NOW header, green line and the game's name on the spine. Steam games use Steam's tall cover; others show NVIDIA's wide key art whole, over a blurred copy of itself.
+- **LaunchBox Games Database**: real box art, clear logos (EmulationStation's marquee), release dates, community ratings, player counts and ESRB ratings (E and E10+ games are marked kid-friendly). LaunchBox publishes its whole database as one daily file; the add-on downloads it every two weeks, keeps only the GeForce NOW games from it (a small `launchbox-index.json`), and deletes the download. Turn it off with `"launchbox": false`.
+- **3D game boxes**: a black case with the GeForce NOW header, green line and the game's name on the spine. The cover is LaunchBox's box scan when it has one, else Steam's tall cover, else NVIDIA's wide key art shown whole over a blurred copy of itself.
 - **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
 - **Sign-in help**: NVIDIA's app signs in through a web page. The add-on opens that page in a browser on the machine if there is one, and Settings can install Firefox for it.
 - **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
@@ -85,6 +86,7 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `game_list_3d` | 3D game boxes (`true` by default) |
 | `game_list_stores` | with `all`: only these stores, e.g. `["STEAM", "EPIC"]` |
 | `game_list_refresh_days` | how often `all` is fetched again (3) |
+| `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
 | `force_x11` | run NVIDIA's app on X11 (NVIDIA's own fix for a window that doesn't open) |
 | `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
@@ -101,6 +103,7 @@ This is a new add-on. It was tested end to end on a stand-in system: installing,
 - **Fullscreen**: whether NVIDIA's app opens fullscreen on Batocera's display. If not, there's a setting for it in NVIDIA's app.
 - **Root**: Batocera runs everything as root. If the app won't start, try `"no_sandbox": false` or `true`, and check `/userdata/system/logs/gfn.log`.
 - **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.
+- **LaunchBox**: its database file is large; the first game list update takes a few minutes longer while it's downloaded and read (about 1.5 GB free is needed for that moment).
 
 Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-batocera-hippos/issues).
 
@@ -115,4 +118,5 @@ F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/a
 ## Credits
 
 - The direct-launch option and where the app keeps its library pages were documented by the community projects [GFN Sync](https://github.com/supernebuleux/GFNOW-SYNC) and [Klay](https://github.com/gshipley/Klay); the public catalog address and the plain list of supported games are NVIDIA's own. No code was copied from them.
+- Box art, logos and game details from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), made by the LaunchBox community.
 - Built from the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons: Launch Single Game, the return to the carousel, the theme art and service, and the 3D boxes.
