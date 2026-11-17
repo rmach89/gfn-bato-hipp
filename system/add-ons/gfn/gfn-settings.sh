@@ -75,7 +75,6 @@ while true; do
    5  Update NVIDIA's GeForce NOW app
    6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
    7  Show the last launch's log
-   8  Remove the sign-in window's engine (once you're signed in; it comes back if needed)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -101,7 +100,6 @@ MENU
         5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
         6) if [ "$sw" = false ]; then set_value sign_in_window true; else set_value sign_in_window false; fi ;;
         7) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
-        8) echo; python3 "$FILES/Signin-Engine.py" --remove; rm -rf "$FILES/signin-profile"; read -r -p "Press Enter to go back. " _ ;;
         q|Q) exit 0 ;;
     esac
 done
