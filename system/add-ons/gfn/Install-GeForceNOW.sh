@@ -47,7 +47,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Signin-Helper.sh gfn-settings.sh Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Signin-Helper.sh gfn-settings.sh Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then

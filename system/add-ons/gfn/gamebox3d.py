@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 GREEN = (118, 185, 0)
 LIME = (150, 215, 40)
-VERSION = 3  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge)
+VERSION = 5  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge; 4: store logos; 5: bigger store badge)
 
 
 def _font(size):
@@ -194,39 +194,72 @@ STORE_LABELS = {
 }
 
 
+STORE_SCALE = 1.5   # the store badge's size, against the control badges'
+
+# stores with a logo badge (store-icons/<name>.png, white on see-through,
+# made by tools/make-store-icons.py); the others show their name
+STORE_ICONS = {"STEAM": "steam", "EPIC": "epic", "EPIC_GAMES_STORE": "epic", "UPLAY": "ubisoft", "UBISOFT": "ubisoft",
+               "UBISOFT_CONNECT": "ubisoft"}
+_icon_cache = {}
+
+
+def _code(store):
+    return str(store or "").upper().replace("-", "_").replace(" ", "_")
+
+
 def store_label(store):
-    return STORE_LABELS.get(str(store or "").upper().replace("-", "_").replace(" ", "_"), "")
+    return STORE_LABELS.get(_code(store), "")
+
+
+def store_icon(store, s):
+    """The store's logo, white, s x s, or None (no logo for it, or its file is missing)."""
+    name = STORE_ICONS.get(_code(store))
+    if not name:
+        return None
+    if name not in _icon_cache:
+        try:
+            _icon_cache[name] = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "store-icons", name + ".png")).convert("RGBA")
+        except Exception:
+            _icon_cache[name] = None
+    im = _icon_cache[name]
+    return im.resize((s, s), Image.Resampling.LANCZOS) if im else None
 
 
 def badges(face, features, art_box, size=BADGE, gap=6, margin=20, store=None):
     """The badges in the bottom-left corner of art_box on face (in place): the
     store the game plays from (its name), then the control badges."""
     feats = [f for f in FEATURES if f in (features or ())]
-    label = store_label(store)
-    if not feats and not label:
+    big = round(size * STORE_SCALE)       # the store badge: bigger, so its logo reads
+    logo = store_icon(store, int(big * 0.78)) if store else None
+    label = "" if logo else store_label(store)
+    if not feats and not label and not logo:
         return
     d = ImageDraw.Draw(face)
     k = size / 112                       # the edge, corners and shadow keep the same look at any size
     q = lambda v, lo=1: max(lo, round(v * k))
     e = q(5, 2)
-    y1 = art_box[3] - margin
-    y0 = y1 - size
-    # the store's name: as wide as it needs, the same height as the others
-    font = _font(max(8, round(size * 0.42)))
-    items = ([("store", int(d.textlength(label, font=font)) + 2 * max(4, round(size * 0.3)))] if label else []) + \
-            [(f, size) for f in feats]
+    y1 = art_box[3] - margin                # every badge sits on the same bottom line
+    # the store's name: as wide as it needs
+    font = _font(max(8, round(big * 0.40)))
+    items = ([("logo", big, big)] if logo else []) + \
+            ([("store", int(d.textlength(label, font=font)) + 2 * max(4, round(big * 0.26)), big)] if label else []) + \
+            [(f, size, size) for f in feats]
     x = art_box[0] + margin + e
     sh = Image.new("L", face.size, 0)
-    for _, w in items:
-        ImageDraw.Draw(sh).rounded_rectangle([x + q(3), y0 + q(6), x + w + q(3), y1 + q(6)], radius=q(18), fill=120)
+    for _, w, h in items:
+        ImageDraw.Draw(sh).rounded_rectangle([x + q(3), y1 - h + q(6), x + w + q(3), y1 + q(6)], radius=q(18), fill=120)
         x += w + gap + 2 * e
     face.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(q(8))))
     x = art_box[0] + margin + e
-    for f, w in items:
-        d.rounded_rectangle([x - e, y0 - e, x + w + e, y1 + e], radius=q(22), fill="white")
-        d.rounded_rectangle([x, y0, x + w, y1], radius=q(17), fill=(22, 22, 22))
+    for f, w, h in items:
+        y0 = y1 - h
+        r = q(17) * h / size
+        d.rounded_rectangle([x - e, y0 - e, x + w + e, y1 + e], radius=r + e, fill="white")
+        d.rounded_rectangle([x, y0, x + w, y1], radius=r, fill=(22, 22, 22))
         if f == "store":
             d.text((x + w / 2, (y0 + y1) / 2), label, font=font, fill="white", anchor="mm")
+        elif f == "logo":
+            face.paste(logo, (x + (w - logo.width) // 2, y0 + (h - logo.height) // 2), logo)
         else:
             ic = ICONS[f](int(size * 0.8))
             face.paste(ic, (x + (size - ic.width) // 2, y0 + (size - ic.height) // 2), ic)
