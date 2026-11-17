@@ -56,7 +56,11 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"
+    if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready"
+    elif [ -x /userdata/system/add-ons/luna/runtime/electron ] || [ -x /userdata/system/add-ons/xcloud/runtime/electron ]; then eng="uses Xbox Cloud Gaming's or Luna's engine"
+    elif grep -qE '"sign_in_engine_download": *true' "$CONFIG" 2>/dev/null; then eng="downloads its engine the first time, about 100 MB"
+    else eng="needs Xbox Cloud Gaming or Luna installed"; fi
     case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
     cat <<MENU
@@ -70,8 +74,9 @@ while true; do
    3  Update the game list now
    4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
    5  Update NVIDIA's GeForce NOW app
-   6  Install a browser for signing in (Firefox, once; about 300 MB)
+   6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
    7  Show the last launch's log
+   8  Remove the sign-in window's engine (once you're signed in)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -95,16 +100,9 @@ MENU
         3) update_list "$gl" ;;
         4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
         5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
-        6)
-            echo
-            echo "   NVIDIA's app signs you in through a web page. This installs Firefox (from Flathub)"
-            echo "   so that page can open on this machine; after you've signed in once you can remove it"
-            echo "   with: flatpak uninstall org.mozilla.firefox"
-            read -r -p "   Install Firefox now? [y/N] " a
-            case "$a" in y|Y|yes) flatpak install $([ "$(id -u)" = 0 ] && echo --system || echo --user) -y flathub org.mozilla.firefox ;; esac
-            read -r -p "Press Enter to go back. " _
-            ;;
+        6) if [ "$sw" = false ]; then set_value sign_in_window true; else set_value sign_in_window false; fi ;;
         7) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        8) echo; python3 "$FILES/Signin-Engine.py" --remove; rm -rf "$FILES/signin-profile"; read -r -p "Press Enter to go back. " _ ;;
         q|Q) exit 0 ;;
     esac
 done

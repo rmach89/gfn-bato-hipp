@@ -97,7 +97,7 @@ if [ -d "$FILES" ]; then
         rm -rf "$FILES"
         say "Deleted $FILES."
     else
-        ( cd "$FILES" 2>/dev/null && rm -rf launchsingle theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
+        ( cd "$FILES" 2>/dev/null && rm -rf launchsingle signin-app signin-runtime signin-runtime.new signin-profile lib theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
             hippos-theme-files.txt added-to-list theme-installed.txt catalog-cache.json launchbox-index.json gamelist-state.json __pycache__ )
         cat > "$FILES/KEPT-FOR-REINSTALL.txt" <<'KEPT_EOF'
 The GeForce NOW add-on was uninstalled; its settings (config.json) were

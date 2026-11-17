@@ -1,0 +1,8 @@
+{
+  "name": "gfn-signin",
+  "productName": "GeForce NOW sign-in",
+  "version": "1.0.0",
+  "description": "A fullscreen, controller-friendly window for signing in to NVIDIA's GeForce NOW app on Batocera and HippOS",
+  "main": "main.js",
+  "private": true
+}

@@ -1,0 +1,113 @@
+'use strict';
+// GeForce NOW sign-in window: opens NVIDIA's sign-in page fullscreen so you
+// can sign in to NVIDIA's GeForce NOW app without installing a web browser.
+//   electron <this folder> <sign-in address>
+// It runs on the browser engine (Electron) that the Xbox Cloud Gaming or
+// Amazon Luna add-on already put on this machine, or on one downloaded for it
+// (Signin-Engine.py). Only NVIDIA's sign-in pages (and the sign-in services
+// NVIDIA offers: Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic,
+// Steam) open in it. When the sign-in hands back to NVIDIA's app (a page on
+// this machine, "localhost"), that page is opened so the app gets it, and the
+// window closes by itself a moment later.
+const { app, BrowserWindow, session, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const LOG = process.env.GFN_SIGNIN_LOG || '/userdata/system/logs/gfn-signin.log';
+function log(msg) {
+  try { fs.appendFileSync(LOG, `${new Date().toISOString()} ${msg}\n`); } catch (e) { /* ignore */ }
+}
+
+const START = process.argv.find((a) => /^https:\/\//i.test(a));
+const ALLOWED = [
+  /(^|\.)nvidia\.com$/i, /(^|\.)nvidiagrid\.net$/i, /(^|\.)geforcenow\.com$/i, /(^|\.)geforce\.com$/i,
+  /(^|\.)google\.com$/i, /(^|\.)gstatic\.com$/i, /(^|\.)googleusercontent\.com$/i, /(^|\.)recaptcha\.net$/i,
+  /(^|\.)apple\.com$/i, /(^|\.)discord\.com$/i, /(^|\.)discordapp\.com$/i,
+  /(^|\.)live\.com$/i, /(^|\.)microsoftonline\.com$/i, /(^|\.)microsoft\.com$/i, /(^|\.)xbox\.com$/i,
+  /(^|\.)battle\.net$/i, /(^|\.)blizzard\.com$/i, /(^|\.)facebook\.com$/i, /(^|\.)fbcdn\.net$/i,
+  /(^|\.)epicgames\.com$/i, /(^|\.)steampowered\.com$/i, /(^|\.)steamcommunity\.com$/i,
+  /(^|\.)hcaptcha\.com$/i, /(^|\.)arkoselabs\.com$/i, /(^|\.)cloudflare\.com$/i,
+];
+function isLocal(u) { return (u.protocol === 'http:' || u.protocol === 'https:') && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname); }
+function allowed(url) {
+  let u;
+  try { u = new URL(url); } catch (e) { return false; }
+  if (isLocal(u)) return true;
+  if (u.protocol === 'about:' || u.protocol === 'data:') return true;
+  return u.protocol === 'https:' && ALLOWED.some((re) => re.test(u.hostname));
+}
+
+let win = null;
+let closing = false;
+function closeSoon(ms, why) {
+  if (closing) return;
+  closing = true;
+  log(`closing (${why})`);
+  setTimeout(() => { try { app.quit(); } catch (e) { process.exit(0); } }, ms);
+}
+
+// the sign-in comes back as an address only NVIDIA's app understands (not a
+// web page): hand it to the system, which passes it to the app
+function handOff(url) {
+  log(`handing the sign-in back to NVIDIA's app: ${url.split('?')[0]}…`);
+  try { fs.writeFileSync(LOG.replace(/\.log$/, '-handoff.txt'), url + '\n'); } catch (e) { /* ignore */ }
+  execFile('xdg-open', [url], () => {});
+  closeSoon(2500, 'handed back to the app');
+}
+
+function guard(contents) {
+  const check = (e, url) => {
+    let u;
+    try { u = new URL(url); } catch (err) { e.preventDefault(); return; }
+    if (!/^(https?|about|data|blob):$/.test(u.protocol)) { e.preventDefault(); handOff(url); return; }
+    if (!allowed(url)) { e.preventDefault(); log(`blocked: ${u.hostname}`); }
+  };
+  contents.on('will-navigate', check);
+  contents.on('will-redirect', check);
+  contents.setWindowOpenHandler(({ url }) => {
+    // popups (Google's or Apple's sign-in window): opened in this window instead
+    if (allowed(url)) { setImmediate(() => contents.loadURL(url)); }
+    else log(`popup blocked: ${url.split('?')[0]}`);
+    return { action: 'deny' };
+  });
+}
+
+app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar');
+app.whenReady().then(() => {
+  if (!START) { log('no sign-in address given'); app.quit(); return; }
+  // a plain Chrome on Linux: Google turns away sign-ins from "embedded" browsers
+  const ua = session.defaultSession.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*gfn-signin\/\S+/, '');
+  session.defaultSession.setUserAgent(ua);
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(false));
+
+  win = new BrowserWindow({
+    fullscreen: true, kiosk: true, backgroundColor: '#0b0d09', autoHideMenuBar: true, show: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  guard(win.webContents);
+  const page = fs.readFileSync(path.join(__dirname, 'signin-page.js'), 'utf8');
+  win.webContents.on('dom-ready', () => {
+    const url = win.webContents.getURL();
+    let u = null;
+    try { u = new URL(url); } catch (e) { /* ignore */ }
+    if (u && isLocal(u)) {
+      // NVIDIA's app has the sign-in now
+      log('signed in: the sign-in was handed back to NVIDIA\'s app');
+      win.webContents.executeJavaScript(`document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;inset:0;z-index:2147483647;background:#0b0d09;color:#eee;display:flex;align-items:center;justify-content:center;font:600 34px system-ui"><div style="text-align:center"><div style="color:#76b900;font-size:60px">✓</div>Signed in. Back to GeForce NOW…</div></div>')`).catch(() => {});
+      closeSoon(2500, 'signed in');
+      return;
+    }
+    win.webContents.executeJavaScript(page).catch((e) => log(`page script: ${e.message}`));
+  });
+  win.webContents.on('console-message', (...args) => {
+    const msg = typeof args[1] === 'object' && args[1] ? args[1].message : args[2] !== undefined ? args[2] : (args[0] && args[0].message);
+    if (msg === 'GFN_SIGNIN:close') closeSoon(0, 'View + Menu held');
+  });
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && code !== -3) log(`couldn't open ${String(url).split('?')[0]} (${desc})`); });
+  log(`opening NVIDIA's sign-in page: ${START.split('?')[0]}`);
+  win.loadURL(START);
+  // a window left open: closed after 15 minutes
+  setTimeout(() => closeSoon(0, 'open for 15 minutes'), 15 * 60 * 1000);
+});
+app.on('window-all-closed', () => app.quit());

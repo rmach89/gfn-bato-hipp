@@ -1,0 +1,38 @@
+#!/bin/bash
+# Opens NVIDIA's sign-in page in the GeForce NOW sign-in window: fullscreen,
+# with the controller and an on-screen keyboard, no web browser needed.
+#   Signin-Window.sh <sign-in address>
+# Run by Signin-Helper.sh when NVIDIA's app asks you to sign in (with
+# "sign_in_window": true in config.json). Gets its engine ready first
+# (Signin-Engine.py: Xbox Cloud Gaming's or Amazon Luna's, else a download).
+FILES=/userdata/system/add-ons/gfn
+LOG=/userdata/system/logs/gfn-signin.log
+URL="$1"
+[ -n "$URL" ] || { echo "Usage: $0 <sign-in address>"; exit 2; }
+mkdir -p "$(dirname "$LOG")"
+exec >> "$LOG" 2>&1
+echo "$(date): sign-in window"
+
+BIN="$(python3 "$FILES/Signin-Engine.py")" || { echo "no engine for the sign-in window"; exit 1; }
+[ -x "$BIN" ] || { echo "no engine at $BIN"; exit 1; }
+
+# the engine wants the printing library, which Batocera doesn't have: BUA's
+# libraries, else the do-nothing stand-in (the same as Xbox Cloud Gaming's and Luna's)
+if [ -d /userdata/system/add-ons/.dep ]; then
+    export LD_LIBRARY_PATH="/userdata/system/add-ons/.dep${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+elif ldd "$BIN" 2>/dev/null | grep -q 'libcups.so.2 => not found'; then
+    export LD_LIBRARY_PATH="$FILES/lib/x64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+# the screen EmulationStation uses (X11 on PCs, sometimes Wayland)
+if [ -n "$WAYLAND_DISPLAY" ]; then
+    SCREEN="--ozone-platform=wayland --enable-features=UseOzonePlatform"
+else
+    export DISPLAY="${DISPLAY:-:0}"
+    SCREEN="--ozone-platform=x11"
+fi
+# its own profile (cookies of this sign-in only), kept apart from everything else
+export HOME="$FILES/signin-profile"
+mkdir -p "$HOME"
+cd "$(dirname "$BIN")" || exit 1
+"$BIN" --no-sandbox $SCREEN --user-data-dir="$HOME/electron" "$URL"
+echo "$(date): sign-in window closed ($?)"
