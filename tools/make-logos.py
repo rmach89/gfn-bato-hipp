@@ -68,6 +68,33 @@ def clean_panel(big, icon_path):
     return out
 
 
+def hippos_version(big, icon_path):
+    """One colour (HippOS's theme tints it): the eye and the name, nothing
+    else (no filled panel, no edge bar), in white on see-through."""
+    right = green_panel_right(big)
+    # the name: the white lettering on the badge's black panel
+    px = big.load()
+    text = Image.new("L", big.size, 0)
+    tp = text.load()
+    for y in range(big.height):
+        for x in range(right, big.width):
+            r, g, b = px[x, y][:3]
+            if r > 150 and g > 150 and b > 150 and abs(r - g) < 40:
+                tp[x, y] = min(255, (min(r, g, b) - 150) * 3)
+    text = text.crop(text.getbbox())
+    eye = eye_mask(icon_path)
+    k = text.height * 0.95 / eye.height
+    eye = eye.resize((round(eye.width * k), round(eye.height * k)), Image.Resampling.LANCZOS)
+    gap = round(text.height * 0.28)
+    W, H = eye.width + gap + text.width, max(eye.height, text.height)
+    a = Image.new("L", (W, H), 0)
+    a.paste(eye, (0, (H - eye.height) // 2))
+    a.paste(text, (eye.width + gap, (H - text.height) // 2))
+    out = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+    out.putalpha(a)
+    return out
+
+
 def white_version(badge):
     """One colour (for HippOS's tinted theme): the green panel filled (its eye
     and lettering cut out) and the white name; the black panel see-through."""
@@ -128,7 +155,10 @@ if __name__ == "__main__":
     if os.path.exists(icon_src):
         big = clean_panel(big, icon_src)   # no NVIDIA lettering, the eye centred
     big.save(os.path.join(OUT, "gfn.png"), optimize=True)
-    white_version(big).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
+    if os.path.exists(icon_src):
+        hippos_version(big, icon_src).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
+    else:
+        white_version(big).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
     canvas = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
     b2 = big.copy(); b2.thumbnail((1400, 600), Image.Resampling.LANCZOS)
     canvas.alpha_composite(b2, ((1536 - b2.width) // 2, (1024 - b2.height) // 2))

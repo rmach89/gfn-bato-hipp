@@ -51,6 +51,19 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 - **An NVIDIA account** with a GeForce NOW membership (free or paid), and the games on a linked store.
 - **An internet connection**: 25 Mbps or more, wired or 5 GHz Wi-Fi.
 
+## On HippOS
+
+Everything goes in `/userdata`: nothing is put in HippOS's system area, so its updates leave the add-on alone.
+
+- **Carousel logo:** HippOS's built-in theme shows each system's logo in one colour, tinted to match the theme. The add-on gives it a one-colour GeForce NOW logo (the eye and the name), placed with HippOS's password-free `sudo` and put back after HippOS updates.
+- **NVIDIA's app:** installed as a Flatpak for your user (`flatpak --user`). Flatpak must be on HippOS first (`sudo apt install flatpak`); the installer stops and says so if it isn't.
+- **F1 menu:** the three shortcuts go in the desktop's applications menu.
+- **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while NVIDIA's app is open, so they don't reach the game; they're back when it closes.
+- **View + Menu exit:** it reads the controllers directly, so your user must be in the `input` group. If it isn't, `gfn.log` says so.
+- **Questions:** the installer asks nothing on HippOS (Launch Single Game stays off; `GFN_SINGLE_LAUNCH=yes` adds it).
+
+![On HippOS: the logo in the theme's own colour (mock-up)](docs/images/5-hippos-teal.jpg)
+
 ## Install
 
 1. Download the newest zip from **[Releases](https://github.com/rmach89/gfn-batocera-hippos/releases/latest)** and unzip it into the share folder (`/userdata`). That gives you `/userdata/GeForce NOW`.

@@ -93,6 +93,7 @@ def main():
     pressed = {}      # fd -> set of buttons held
     since = None
     last_scan = 0
+    warned = []
     while alive(pid):
         now = time.monotonic()
         if now - last_scan > 3:
@@ -107,6 +108,13 @@ def main():
                     try:
                         devices[p] = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
                         pressed[devices[p]] = set()
+                    except PermissionError:
+                        devices[p] = None
+                        if not warned:
+                            warned.append(1)
+                            # HippOS runs as a normal user: controllers need the "input" group
+                            log(f"can't read {p} (no permission): View + Menu can't close the app. "
+                                "Add this user to the 'input' group (sudo usermod -aG input $USER), then log in again.")
                     except OSError:
                         devices[p] = None
         fds = [fd for fd in devices.values() if fd is not None]
