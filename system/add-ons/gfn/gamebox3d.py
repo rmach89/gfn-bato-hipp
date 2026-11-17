@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 GREEN = (118, 185, 0)
 LIME = (150, 215, 40)
-VERSION = 5  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge; 4: store logos; 5: bigger store badge)
+VERSION = 6  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge; 4: store logos; 5: bigger store badge; 6: Xbox logo)
 
 
 def _font(size):
@@ -199,7 +199,7 @@ STORE_SCALE = 1.5   # the store badge's size, against the control badges'
 # stores with a logo badge (store-icons/<name>.png, white on see-through,
 # made by tools/make-store-icons.py); the others show their name
 STORE_ICONS = {"STEAM": "steam", "EPIC": "epic", "EPIC_GAMES_STORE": "epic", "UPLAY": "ubisoft", "UBISOFT": "ubisoft",
-               "UBISOFT_CONNECT": "ubisoft"}
+               "UBISOFT_CONNECT": "ubisoft", "XBOX": "xbox", "MICROSOFT": "xbox", "MICROSOFT_STORE": "xbox"}
 _icon_cache = {}
 
 
