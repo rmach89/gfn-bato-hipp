@@ -4,8 +4,11 @@ the same engine Xbox Cloud Gaming and Amazon Luna use, set up the same way,
 but its own copy, so GeForce NOW doesn't depend on either add-on.
 
   Signin-Engine.py           ready it (prints the path of the engine to run)
-  Signin-Engine.py --remove  delete it (after you've signed in; it's set up
-                             again the next time it's needed)
+  Signin-Engine.py --update  get a newer engine, if there is one (the one
+                             you have keeps working until the new one is
+                             downloaded and checked)
+  Signin-Engine.py --version say which engine version is here
+  Signin-Engine.py --remove  delete it (it's set up again the next time it's needed)
 
 Electron comes from its official GitHub releases (about 100 MB, checked
 against Electron's published SHA-256 checksums): the newest version, or the
@@ -50,10 +53,16 @@ def arch():
     return {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(m) or ("armv7l" if m.startswith("armv7") else m)
 
 
-def download():
-    free_mb = shutil.disk_usage(FILES).free // (1 << 20)
-    if free_mb < 400:
-        raise RuntimeError(f"only {free_mb} MB free; the sign-in window's engine needs about 400 MB for a moment")
+def current():
+    try:
+        with open(os.path.join(RUNTIME, ".signin-from.json")) as f:
+            return json.load(f).get("downloaded", "")
+    except Exception:
+        return ""
+
+
+def wanted():
+    """The version to have: config.json's "electron_version", else the newest."""
     version = ""
     try:   # the version config.json asks for (the same setting as Xbox Cloud Gaming's and Luna's)
         version = str(json.load(open(os.path.join(FILES, "config.json"))).get("electron_version", "")).strip()
@@ -64,6 +73,14 @@ def download():
     else:
         with get("https://api.github.com/repos/electron/electron/releases/latest", "application/vnd.github+json") as r:
             version = json.loads(r.read().decode())["tag_name"]
+    return version
+
+
+def download(version=None):
+    free_mb = shutil.disk_usage(FILES).free // (1 << 20)
+    if free_mb < 400:
+        raise RuntimeError(f"only {free_mb} MB free; the sign-in window's engine needs about 400 MB for a moment")
+    version = version or wanted()
     name = f"electron-{version}-linux-{arch()}.zip"
     base = f"{OFFICIAL}{version}/"
     with get(base + "SHASUMS256.txt", "text/plain") as r:
@@ -112,6 +129,19 @@ def download():
 
 
 def main():
+    if "--version" in sys.argv[1:]:
+        v = current()
+        print(v or "none")
+        return 0 if v else 1
+    if "--update" in sys.argv[1:]:
+        have, want = current(), wanted()
+        if have and have == want:
+            say(f"The sign-in window's engine is up to date (Electron {have}).")
+            return 0
+        say(f"Updating the sign-in window's engine: {have or 'none'} -> {want}")
+        download(want)
+        say(f"The sign-in window's engine is now Electron {want}.")
+        return 0
     if "--remove" in sys.argv[1:]:
         shutil.rmtree(RUNTIME, ignore_errors=True)
         say("Removed the sign-in window's browser engine.")

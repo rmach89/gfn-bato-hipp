@@ -57,7 +57,7 @@ update_list() {
 while true; do
     clear
     gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"
-    if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready"
+    if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready, Electron $(python3 "$FILES/Signin-Engine.py" --version 2>/dev/null)"
     elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="its engine isn't here and downloading is off"
     else eng="gets its engine the next time it's needed, about 100 MB"; fi
     case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; *) gls="off (just GeForce NOW itself)" ;; esac
@@ -74,7 +74,8 @@ while true; do
    4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
    5  Update NVIDIA's GeForce NOW app
    6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
-   7  Show the last launch's log
+   7  Update the sign-in window's engine
+   8  Show the last launch's log
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -99,7 +100,8 @@ MENU
         4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
         5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
         6) if [ "$sw" = false ]; then set_value sign_in_window true; else set_value sign_in_window false; fi ;;
-        7) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        7) echo; python3 "$FILES/Signin-Engine.py" --update; echo; read -r -p "Press Enter to go back. " _ ;;
+        8) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
         q|Q) exit 0 ;;
     esac
 done
