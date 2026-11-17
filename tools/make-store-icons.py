@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The store badges' icons (white on see-through, square), from the logos in
-tools/source (store-steam.jpg, store-epic.png, store-ubisoft.jpg), into
+tools/source (store-steam.jpg, store-epic.png, store-ubisoft.jpg, store-xbox.jpg), into
 system/add-ons/gfn/store-icons/. Run from the repo root:
     python3 tools/make-store-icons.py
 Logos drawn dark on light (Steam, Epic) are turned around: the dark shape
 becomes white and its light details see-through, so they read on the
-badge's dark tile. Ubisoft's (white on black) keeps its swirl only.
+badge's dark tile. Ubisoft's (white on black) keeps its swirl only. Xbox's
+sphere becomes a white disc with its X cut out.
 """
 import os
 from PIL import Image, ImageOps
@@ -52,6 +53,37 @@ def light_shape(path, box=None):
     return white(a)
 
 
+def xbox_disc(path):
+    """Xbox's sphere (light grey on white) with its green X: a white disc, the X
+    cut out (the same way the Steam badge looks). The disc is found from the
+    sphere's outline; the X from how green each pixel is."""
+    from PIL import ImageDraw, ImageChops
+    im = Image.open(path).convert("RGB")
+    W, H = im.size
+    px = im.load()
+    xs, ys = [], []
+    for y in range(H):
+        for x in range(W):
+            r, g, b = px[x, y]
+            if min(r, g, b) < 236 or g - max(r, b) > 25:
+                xs.append(x); ys.append(y)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    k = 4   # drawn larger, then scaled down: smooth edges
+    disc = Image.new("L", (W * k, H * k), 0)
+    ImageDraw.Draw(disc).ellipse([x0 * k, y0 * k, (x1 + 1) * k, (y1 + 1) * k], fill=255)
+    disc = disc.resize((W, H), Image.Resampling.LANCZOS)
+    # the X, found on a 4x enlargement (the picture is small), softened, then
+    # brought back down: smooth edges instead of the JPEG's steps
+    from PIL import ImageFilter
+    big = im.resize((W * k, H * k), Image.Resampling.BICUBIC)
+    r, g, b = big.split()
+    rb = ImageChops.lighter(r, b)
+    v = ImageChops.subtract(g, rb).filter(ImageFilter.GaussianBlur(k * 0.9))
+    green = v.point(lambda t: 0 if t < 22 else 255 if t > 48 else int((t - 22) * 255 / 26))
+    green = green.resize((W, H), Image.Resampling.LANCZOS)
+    return white(ImageChops.subtract(disc, green))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     square(dark_shape(os.path.join(SRC, "store-steam.jpg"))).save(os.path.join(OUT, "steam.png"), optimize=True)
@@ -60,4 +92,5 @@ if __name__ == "__main__":
     W, H = ub.size
     # the swirl only (the circle above the name)
     square(light_shape(os.path.join(SRC, "store-ubisoft.jpg"), (0, 0, W, int(H * 0.645)))).save(os.path.join(OUT, "ubisoft.png"), optimize=True)
+    square(xbox_disc(os.path.join(SRC, "store-xbox.jpg")), pad=0.02).save(os.path.join(OUT, "xbox.png"), optimize=True)
     print("store icons written to", os.path.normpath(OUT))
