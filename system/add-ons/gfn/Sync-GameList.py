@@ -566,7 +566,7 @@ def make_boxes(games, state):
         if not src:
             return k, ""
         try:
-            img = gamebox3d.make(open_picture(src), g["title"], logo)
+            img = gamebox3d.make(open_picture(src), g["title"], logo, store=g.get("store"))
             tmp = out + ".tmp.png"
             img.save(tmp, optimize=True)
             os.replace(tmp, out)
