@@ -95,6 +95,49 @@ def hippos_version(big, icon_path):
     return out
 
 
+def colour_version(big, icon_path):
+    """The carousel logo for Batocera, in the same clean style as HippOS's:
+    the eye in NVIDIA green (from the app icon) and the name in white, with a
+    soft shadow so it reads on light backgrounds too."""
+    shape = hippos_version(big, icon_path)              # the eye and the name, in white
+    W, H = shape.size
+    a = shape.getchannel("A")
+    # where the eye ends: the first fully empty column after it
+    cols = [any(a.getpixel((x, y)) > 20 for y in range(0, H, 2)) for x in range(W)]
+    x = 0
+    while x < W and cols[x]:
+        x += 1
+    eye_w = x
+    # the eye: NVIDIA's green, light at the top to deeper at the bottom
+    green = Image.new("RGBA", (W, H))
+    gd = ImageDraw.Draw(green)
+    for y in range(H):
+        t = y / max(1, H - 1)
+        c = tuple(int(u * (1 - t) + v * t) for u, v in zip((150, 222, 0), (110, 178, 0)))
+        gd.line([(0, y), (W, y)], fill=c + (255,))
+    body = Image.new("RGBA", (W, H), (255, 255, 255, 255))
+    body.paste(green.crop((0, 0, eye_w, H)), (0, 0))
+    body.putalpha(a)
+    # a thin dark outline round the white name, so it reads on light carousels too
+    from PIL import ImageFilter
+    text_a = a.copy()
+    text_a.paste(0, (0, 0, eye_w, H))
+    ring = max(3, round(H * 0.022)) * 2 + 1
+    outline = text_a.filter(ImageFilter.MaxFilter(ring)).filter(ImageFilter.GaussianBlur(1))
+    # the shadow, then the outline and the logo, on a canvas with room for it
+    pad = round(H * 0.08)
+    canvas = Image.new("RGBA", (W + 2 * pad, H + 2 * pad), (0, 0, 0, 0))
+    sh = Image.new("L", canvas.size, 0)
+    sh.paste(a, (pad + round(pad * 0.25), pad + round(pad * 0.35)))
+    sh = sh.filter(ImageFilter.GaussianBlur(pad * 0.45)).point(lambda v: int(v * 0.6))
+    canvas.paste((0, 0, 0, 255), (0, 0), sh)
+    ol = Image.new("RGBA", (W, H), (24, 24, 24, 255))
+    ol.putalpha(outline)
+    canvas.alpha_composite(ol, (pad, pad))
+    canvas.alpha_composite(body, (pad, pad))
+    return canvas.crop(canvas.getbbox())
+
+
 def white_version(badge):
     """One colour (for HippOS's tinted theme): the green panel filled (its eye
     and lettering cut out) and the white name; the black panel see-through."""
@@ -154,13 +197,16 @@ if __name__ == "__main__":
     icon_src = os.path.join(HERE, "source", "geforce-now-icon.png")
     if os.path.exists(icon_src):
         big = clean_panel(big, icon_src)   # no NVIDIA lettering, the eye centred
-    big.save(os.path.join(OUT, "gfn.png"), optimize=True)
+    # the badge itself is kept too (gfn-badge.png), for themes or people who prefer it
+    big.save(os.path.join(OUT, "gfn-badge.png"), optimize=True)
+    logo = colour_version(big, icon_src) if os.path.exists(icon_src) else big
+    logo.save(os.path.join(OUT, "gfn.png"), optimize=True)
     if os.path.exists(icon_src):
         hippos_version(big, icon_src).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
     else:
         white_version(big).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
     canvas = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
-    b2 = big.copy(); b2.thumbnail((1400, 600), Image.Resampling.LANCZOS)
+    b2 = logo.copy(); b2.thumbnail((1400, 600), Image.Resampling.LANCZOS)
     canvas.alpha_composite(b2, ((1536 - b2.width) // 2, (1024 - b2.height) // 2))
     canvas.save(os.path.join(OUT, "gfn1.png"), optimize=True)
     # the app icon: GeForce NOW's own (tools/source/geforce-now-icon.png) when
