@@ -70,8 +70,7 @@ while true; do
    3  Update the game list now
    4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
    5  Update NVIDIA's GeForce NOW app
-   6  Install a browser for signing in (Firefox, once; about 300 MB)
-   7  Show the last launch's log
+   6  Show the last launch's log
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -95,16 +94,7 @@ MENU
         3) update_list "$gl" ;;
         4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
         5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
-        6)
-            echo
-            echo "   NVIDIA's app signs you in through a web page. This installs Firefox (from Flathub)"
-            echo "   so that page can open on this machine; after you've signed in once you can remove it"
-            echo "   with: flatpak uninstall org.mozilla.firefox"
-            read -r -p "   Install Firefox now? [y/N] " a
-            case "$a" in y|Y|yes) flatpak install $([ "$(id -u)" = 0 ] && echo --system || echo --user) -y flathub org.mozilla.firefox ;; esac
-            read -r -p "Press Enter to go back. " _
-            ;;
-        7) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        6) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
         q|Q) exit 0 ;;
     esac
 done

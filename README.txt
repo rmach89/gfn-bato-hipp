@@ -37,7 +37,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 - **LaunchBox Games Database**: real box art, clear logos (EmulationStation's marquee), release dates, community ratings, player counts and ESRB ratings (E and E10+ games are marked kid-friendly). LaunchBox publishes its whole database as one daily file; the add-on downloads it every two weeks, keeps only the GeForce NOW games from it (a small `launchbox-index.json`), and deletes the download. Turn it off with `"launchbox": false`.
 - **3D game boxes**: a black case with the GeForce NOW header, green line and the game's name on the spine. The cover is LaunchBox's box scan when it has one, else Steam's tall cover, else NVIDIA's wide key art shown whole over a blurred copy of itself.
 - **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
-- **Sign-in help**: NVIDIA's app signs in through a web page. The add-on opens that page in a browser on the machine if there is one, and Settings can install Firefox for it.
+- **No web browser**: nothing like one is installed. If NVIDIA's app asks for its sign-in page to open in a browser, `gfn.log` notes it (with the page's address in `gfn-signin-url.txt`), so the first real run shows how NVIDIA's app signs in on Batocera.
 - **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
 
 ![Your games in the list](docs/images/2-game-list.jpg)
@@ -78,7 +78,7 @@ With just the installer: `curl -fsSL https://raw.githubusercontent.com/rmach89/g
 ## First start
 
 1. Pick **GeForce NOW** in the carousel. NVIDIA's app opens.
-2. Sign in to your NVIDIA account. The app opens NVIDIA's sign-in page in a browser. If nothing opens, use F1 → Applications → **GeForce NOW Settings** → *Install a browser for signing in*, then try again. The page's address is also saved in `/userdata/system/logs/gfn-signin-url.txt`.
+2. Sign in to your NVIDIA account in NVIDIA's app. If it can't sign in without a web browser, `gfn.log` will say so: send it over.
 3. In the app, link your stores (Settings → Connections) and open your **Library** once.
 4. Close the app (hold View + Menu). Your games appear in the GeForce NOW list a moment later.
 
@@ -104,7 +104,7 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `force_x11` | run NVIDIA's app on X11 (NVIDIA's own fix for a window that doesn't open) |
 | `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
 | `app_args` | extra options for NVIDIA's app |
-| `sign_in_helper` | open NVIDIA's sign-in page in a browser on this machine |
+| `sign_in_helper` | note in `gfn.log` when NVIDIA's app asks for a web browser to sign in |
 
 Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
 
@@ -112,7 +112,7 @@ Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
 
 This is a new add-on. It was tested end to end on a stand-in system: installing, launching the app and a game, the View + Menu exit, the game list and the uninstaller. It hasn't yet run with NVIDIA's real app on a Batocera machine. Things to check there:
 
-- **Sign-in**: whether NVIDIA's sign-in page opens, and whether Firefox from Settings is needed.
+- **Sign-in**: whether NVIDIA's app can sign in with no web browser on the machine. If it can't, a fullscreen sign-in window (controller and on-screen keyboard, on Xbox Cloud Gaming's or Luna's engine, no browser) is ready on the `signin-window` branch.
 - **Fullscreen**: whether NVIDIA's app opens fullscreen on Batocera's display. If not, there's a setting for it in NVIDIA's app.
 - **Root**: Batocera runs everything as root. If the app won't start, try `"no_sandbox": false` or `true`, and check `/userdata/system/logs/gfn.log`.
 - **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.

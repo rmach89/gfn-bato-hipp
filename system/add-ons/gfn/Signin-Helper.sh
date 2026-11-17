@@ -1,13 +1,11 @@
 #!/bin/bash
-# Signing in to NVIDIA: GeForce NOW's app opens NVIDIA's sign-in page in a
-# web browser, and a Batocera machine usually has none set up for it. This
-# watches the app's log for that page's address while the app runs and
-# opens it in the first browser it finds here; the sign-in comes back to
-# the app by itself once it's done in the browser.
+# Signing in to NVIDIA: GeForce NOW's app may ask for NVIDIA's sign-in page
+# to open in a web browser, and Batocera has none (and none is installed).
+# This watches the app's log while the app runs and notes in gfn.log whether
+# it asked, with the page's address, so a first real run shows how NVIDIA's
+# app signs in here.
 #   Signin-Helper.sh <pid of the app's launcher>
-# Browsers it looks for: xdg-open, firefox, chromium, google-chrome, and the
-# Flatpak browsers (Firefox, Chrome, Chromium, Brave). With none, the address
-# is written to /userdata/system/logs/gfn-signin-url.txt.
+# The address is written to /userdata/system/logs/gfn-signin-url.txt.
 PID="$1"
 APP_ID=com.nvidia.geforcenow
 LOG=/userdata/system/logs/gfn.log
@@ -23,24 +21,7 @@ say() { echo "$(date '+%Y-%m-%d %H:%M:%S')  sign-in helper: $*" >> "$LOG"; }
 open_url() {
     local url="$1"
     printf '%s\n' "$url" > "$URL_FILE"
-    for b in firefox chromium chromium-browser google-chrome; do
-        if command -v "$b" >/dev/null 2>&1; then
-            setsid "$b" "$url" >/dev/null 2>&1 &
-            say "opened NVIDIA's sign-in page with $b"
-            return 0
-        fi
-    done
-    for f in org.mozilla.firefox com.google.Chrome org.chromium.Chromium com.brave.Browser; do
-        if flatpak info "$f" >/dev/null 2>&1; then
-            # (--no-sandbox: Chromium-based browsers refuse to start as root without it)
-            case "$f" in org.mozilla.firefox) extra="" ;; *) [ "$(id -u)" = 0 ] && extra="--no-sandbox" || extra="" ;; esac
-            setsid flatpak run "$f" $extra "$url" >/dev/null 2>&1 &
-            say "opened NVIDIA's sign-in page with the $f Flatpak"
-            return 0
-        fi
-    done
-    say "no web browser here to open NVIDIA's sign-in page; its address is in $URL_FILE."
-    say "  To sign in on this machine, install a browser once (F1 > Applications > GeForce NOW Settings > Install a browser for signing in)."
+    say "NVIDIA's app asked to open its sign-in page: $URL_FILE has its address (no web browser is used)."
     return 1
 }
 
