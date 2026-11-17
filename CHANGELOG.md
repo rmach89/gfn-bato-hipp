@@ -1,0 +1,16 @@
+# Changelog
+
+Every version of the GeForce NOW add-on for Batocera and HippOS. Download them from [Releases](https://github.com/rmach89/gfn-batocera-hippos/releases).
+
+## 1.0.0
+
+First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike those, it uses **NVIDIA's official GeForce NOW app for Linux** instead of an app of its own.
+
+- Installs NVIDIA's app (`com.nvidia.geforcenow`) from NVIDIA's own Flatpak repository, with the runtime from Flathub, and keeps it up to date from Settings.
+- GeForce NOW in the carousel, with the NVIDIA GeForce NOW logo and a background, in every theme that has system logos (and HippOS's built-in theme).
+- Your games in EmulationStation's list: your GeForce NOW library (read from the app's saved pages), every GeForce NOW game (NVIDIA's catalog), or off. Each game opens NVIDIA's app straight into it.
+- 3D game boxes in GeForce NOW green.
+- Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
+- Sign-in help: opens NVIDIA's sign-in page in a browser on the machine, and Settings can install Firefox for it.
+- GeForce NOW Settings and Uninstaller in F1 → Applications; Launch Single Game (optional).
+- 64-bit PCs and Steam Deck only (NVIDIA's Linux app isn't made for ARM).

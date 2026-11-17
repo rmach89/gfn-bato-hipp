@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""The carousel logo and icons, cut from the GeForce NOW badge picture in
+tools/source/geforce-now-badge.jpg (green panel + black panel with the name).
+Run from the repo root after tools/make-art.py (which draws the background):
+    python3 tools/make-logos.py [badge picture]
+A sharper source picture (same layout) gives sharper logos.
+"""
+import os, sys
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "system", "add-ons", "gfn")
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "source", "geforce-now-badge.jpg")
+GREEN = (118, 185, 0)
+GREY = (64, 64, 64)
+
+
+def is_green(p):
+    r, g, b = p[:3]
+    return g > 120 and r < 170 and b < 90 and g - r > 40
+
+
+def bounds(im):
+    """The badge's box: the outermost green pixels (the left panel and the right edge bar)."""
+    px = im.load()
+    xs, ys = [], []
+    for y in range(im.height):
+        for x in range(im.width):
+            if is_green(px[x, y]):
+                xs.append(x); ys.append(y)
+    return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+
+def green_panel_right(im):
+    """Where the green panel ends (first column, from the left, that's mostly not green)."""
+    px = im.load()
+    for x in range(im.width):
+        col = sum(1 for y in range(im.height) if is_green(px[x, y]))
+        if x > 10 and col < im.height * 0.3:
+            return x
+    return im.width // 3
+
+
+def white_version(badge):
+    """One colour (for HippOS's tinted theme): the green panel filled (its eye
+    and lettering cut out) and the white name; the black panel see-through."""
+    out = Image.new("RGBA", badge.size, (255, 255, 255, 0))
+    src = badge.load(); dst = out.load()
+    for y in range(badge.height):
+        for x in range(badge.width):
+            r, g, b = src[x, y][:3]
+            if is_green((r, g, b)) or (r > 170 and g > 170 and b > 170):
+                dst[x, y] = (255, 255, 255, 255)
+    return out
+
+
+def square(panel, S=512):
+    """The green panel on its own, centred on a green square."""
+    im = Image.new("RGBA", (S, S), GREEN + (255,))
+    p = panel.copy()
+    p.thumbnail((int(S * 0.92), int(S * 0.92)), Image.Resampling.LANCZOS)
+    im.paste(p, ((S - p.width) // 2, (S - p.height) // 2))
+    m = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, S - 1, S - 1], radius=S // 9, fill=255)
+    im.putalpha(m)
+    return im
+
+
+def badge_icon(base, kind):
+    import math
+    S = base.width; big = S * 4; k = big / 512
+    b = Image.new("RGBA", (big, big), (0, 0, 0, 0)); d = ImageDraw.Draw(b)
+    cx, cy, r = 390 * k, 390 * k, 95 * k
+    d.ellipse([cx - r - 14 * k, cy - r - 14 * k, cx + r + 14 * k, cy + r + 14 * k], fill=(255, 255, 255, 255))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GREY + (255,))
+    W = (255, 255, 255, 255)
+    if kind == "gear":
+        pts = []
+        for i in range(32):
+            a = i / 32 * 2 * math.pi
+            rr = 66 * k if i % 4 in (1, 2) else 50 * k
+            pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+        d.polygon(pts, fill=W)
+        d.ellipse([cx - 22 * k, cy - 22 * k, cx + 22 * k, cy + 22 * k], fill=GREY + (255,))
+    else:
+        L = 46 * k
+        d.line([(cx - L, cy - L), (cx + L, cy + L)], fill=W, width=int(22 * k))
+        d.line([(cx - L, cy + L), (cx + L, cy - L)], fill=W, width=int(22 * k))
+    im = base.copy()
+    im.alpha_composite(b.resize((S, S), Image.Resampling.LANCZOS))
+    return im
+
+
+if __name__ == "__main__":
+    src = Image.open(SRC).convert("RGB")
+    box = bounds(src)
+    badge = src.crop(box)
+    scale = 1500 / badge.width                      # the carousel logo, about as wide as the Xbox one
+    big = badge.resize((1500, round(badge.height * scale)), Image.Resampling.LANCZOS).convert("RGBA")
+    big.save(os.path.join(OUT, "gfn.png"), optimize=True)
+    white_version(big).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
+    canvas = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
+    b2 = big.copy(); b2.thumbnail((1400, 600), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(b2, ((1536 - b2.width) // 2, (1024 - b2.height) // 2))
+    canvas.save(os.path.join(OUT, "gfn1.png"), optimize=True)
+    # the app icon: GeForce NOW's own (tools/source/geforce-now-icon.png) when
+    # it's there, else the badge's green panel on a green square
+    icon_src = os.path.join(HERE, "source", "geforce-now-icon.png")
+    if os.path.exists(icon_src):
+        ic = Image.open(icon_src).convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS)
+    else:
+        panel = badge.crop((3, 3, green_panel_right(badge) - 4, badge.height - 3))   # inset: no dark seam
+        panel = panel.resize((panel.width * 3, panel.height * 3), Image.Resampling.LANCZOS)
+        ic = square(panel)
+    ic.save(os.path.join(OUT, "gfn-icon.png"), optimize=True)
+    badge_icon(ic, "gear").save(os.path.join(OUT, "gfn-settings-icon.png"), optimize=True)
+    badge_icon(ic, "cross").save(os.path.join(OUT, "gfn-uninstall-icon.png"), optimize=True)
+    print("logos written from", SRC)

@@ -1,0 +1,118 @@
+# GeForce NOW for Batocera & HippOS
+
+Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://batocera.org) and [HippOS](https://hippos-linux.org). This add-on installs **NVIDIA's official GeForce NOW app for Linux** and adds GeForce NOW to the carousel. It can also fill EmulationStation's list with the games in your GeForce NOW library, with their pictures and 3D game boxes. Picking a game opens NVIDIA's app straight into that game.
+
+**[⬇ Download the latest release](https://github.com/rmach89/gfn-batocera-hippos/releases/latest)**
+
+> **Unofficial project, use at your own risk.** Not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+![The GeForce NOW system in the carousel](docs/images/1-carousel.jpg)
+
+## How it works
+
+Xcloud and Luna each run an app of their own. This add-on doesn't: **NVIDIA's own app does the streaming.** The add-on is the Batocera side around it.
+
+| | This add-on | NVIDIA's GeForce NOW app |
+|---|---|---|
+| Install | Adds NVIDIA's Flatpak repository and installs `com.nvidia.geforcenow` | |
+| Carousel | The GeForce NOW system, logo, background, F1 shortcuts | |
+| Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes | Your library and NVIDIA's game catalog |
+| Starting a game | Opens NVIDIA's app straight into that game | Sign-in, queue, streaming |
+| Exiting | Hold **View + Menu** (Select + Start): the app closes | |
+| Stream quality, resolution, frame rate | | NVIDIA's own Settings |
+
+Starting a game uses the app's own direct-launch option, the one its desktop shortcuts use:
+`flatpak run --command=/app/cef/GeForceNOW com.nvidia.geforcenow --url-route='#?cmsId=…&launchSource=External…'`
+
+## Features
+
+- **NVIDIA's official app**, installed and kept up to date from NVIDIA's own Flatpak repository. On Batocera, Flatpak keeps it in `/userdata/saves/flatpak`, so it survives reboots and Batocera updates.
+- **Your games in EmulationStation's list** (Settings → Game list):
+  - **Your GeForce NOW library** (the default): the games you own on the stores you've linked in the app (Steam, Epic, Ubisoft, Xbox...). They're read from the pages NVIDIA's app saves, so open the app once and visit your Library.
+  - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
+  - **Off**: just GeForce NOW itself.
+  - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
+- **3D game boxes**: a black case with the GeForce NOW header, green line and the game's name on the spine. Steam games use Steam's tall cover; others show NVIDIA's wide key art whole, over a blurred copy of itself.
+- **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
+- **Sign-in help**: NVIDIA's app signs in through a web page. The add-on opens that page in a browser on the machine if there is one, and Settings can install Firefox for it.
+- **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
+
+![Your games in the list](docs/images/2-game-list.jpg)
+![3D game boxes (made-up sample games)](docs/images/3-3d-boxes.jpg)
+
+## What you need
+
+- **Batocera on a 64-bit PC or Steam Deck (x86_64)**, or HippOS with Flatpak. NVIDIA's Linux app is made for 64-bit PCs only: **ARM boards (Raspberry Pi, RK3588...) can't run it.**
+- **Graphics that decode H.264/H.265 video in hardware**: roughly a GeForce GTX 10-series or newer, or a recent AMD or Intel GPU (NVIDIA recommends driver 580+ on NVIDIA cards, Mesa 24.2.8+ on AMD/Intel).
+- **About 4 GB free** in `/userdata`: NVIDIA's app and the runtime it needs take 2–3 GB.
+- **An NVIDIA account** with a GeForce NOW membership (free or paid), and the games on a linked store.
+- **An internet connection**: 25 Mbps or more, wired or 5 GHz Wi-Fi.
+
+## Install
+
+1. Download the newest zip from **[Releases](https://github.com/rmach89/gfn-batocera-hippos/releases/latest)** and unzip it into the share folder (`/userdata`). That gives you `/userdata/GeForce NOW`.
+2. Open a terminal (F1 → Applications → xterm, or SSH) and run:
+   ```bash
+   bash "/userdata/GeForce NOW/install.sh"
+   ```
+3. It installs the add-on, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel.
+
+With just the installer: `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh -o /tmp/gfn-install.sh && bash /tmp/gfn-install.sh`
+
+## First start
+
+1. Pick **GeForce NOW** in the carousel. NVIDIA's app opens.
+2. Sign in to your NVIDIA account. The app opens NVIDIA's sign-in page in a browser. If nothing opens, use F1 → Applications → **GeForce NOW Settings** → *Install a browser for signing in*, then try again. The page's address is also saved in `/userdata/system/logs/gfn-signin-url.txt`.
+3. In the app, link your stores (Settings → Connections) and open your **Library** once.
+4. Close the app (hold View + Menu). Your games appear in the GeForce NOW list a moment later.
+
+## Controls
+
+| Action | Controller | |
+|---|---|---|
+| Close NVIDIA's app, back to EmulationStation | hold View + Menu (Select + Start), 2 s | Settings can turn it off or change the time |
+| NVIDIA's in-game menu | NVIDIA's own (hold Menu by default) | Set in NVIDIA's app |
+
+## Settings
+
+F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), or edit `/userdata/system/add-ons/gfn/config.json`:
+
+| Setting | What it does |
+|---|---|
+| `game_list` | `library` (default), `all` or `off` |
+| `game_list_3d` | 3D game boxes (`true` by default) |
+| `game_list_stores` | with `all`: only these stores, e.g. `["STEAM", "EPIC"]` |
+| `game_list_refresh_days` | how often `all` is fetched again (3) |
+| `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
+| `force_x11` | run NVIDIA's app on X11 (NVIDIA's own fix for a window that doesn't open) |
+| `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
+| `app_args` | extra options for NVIDIA's app |
+| `sign_in_helper` | open NVIDIA's sign-in page in a browser on this machine |
+
+Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
+
+## Not tested yet on real hardware
+
+This is a new add-on. It was tested end to end on a stand-in system: installing, launching the app and a game, the View + Menu exit, the game list and the uninstaller. It hasn't yet run with NVIDIA's real app on a Batocera machine. Things to check there:
+
+- **Sign-in**: whether NVIDIA's sign-in page opens, and whether Firefox from Settings is needed.
+- **Fullscreen**: whether NVIDIA's app opens fullscreen on Batocera's display. If not, there's a setting for it in NVIDIA's app.
+- **Root**: Batocera runs everything as root. If the app won't start, try `"no_sandbox": false` or `true`, and check `/userdata/system/logs/gfn.log`.
+- **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.
+
+Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-batocera-hippos/issues).
+
+## Logs
+
+`/userdata/system/logs/`: `gfn.log` (the last launch), `gfn-gamelist.log` (the game list), `gfn-install.log` (install and uninstall).
+
+## Uninstall
+
+F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove NVIDIA's app (and your NVIDIA sign-in on this machine), Launch Single Game and the settings. `--all` removes everything without asking.
+
+## Credits
+
+- The direct-launch option and where the app keeps its library pages were documented by the community projects [GFN Sync](https://github.com/supernebuleux/GFNOW-SYNC) and [Klay](https://github.com/gshipley/Klay); the public catalog address and the plain list of supported games are NVIDIA's own. No code was copied from them.
+- Built from the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons: Launch Single Game, the return to the carousel, the theme art and service, and the 3D boxes.

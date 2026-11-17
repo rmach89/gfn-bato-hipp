@@ -1,0 +1,120 @@
+#!/bin/bash
+# Uninstaller for the GeForce NOW add-on on Batocera (and HippOS).
+# Run it in a terminal (F1 > Applications > xterm, or SSH):
+#     bash /userdata/system/add-ons/gfn/uninstall.sh
+# It asks whether to keep Launch Single Game, whether to keep NVIDIA's
+# GeForce NOW app (and your NVIDIA sign-in), and whether to keep the
+# settings for a reinstall. --all removes everything without asking.
+# The "GeForce NOW Uninstaller" shortcut in F1 > Applications runs this in
+# a terminal window with --from-menu (waits for Enter at the end).
+# This file lives in the folder it may delete, so it's read whole first.
+{
+USERDATA=/userdata
+FILES=$USERDATA/system/add-ons/gfn
+ES=$USERDATA/system/configs/emulationstation
+LOGDIR=$USERDATA/system/logs
+ALL=0
+FROM_MENU=0
+for arg in "$@"; do
+    case "$arg" in
+        --all) ALL=1 ;;
+        --from-menu) FROM_MENU=1 ;;
+    esac
+done
+
+say() { echo "[GeForce NOW] $*"; }
+BUA=
+[ "$(type -t dialog 2>/dev/null)" = function ] && BUA=1
+finish() {
+    if [ "$FROM_MENU" = 1 ] && [ -z "$BUA" ] && [ -t 0 ]; then
+        echo
+        read -r -p "Press Enter to exit the uninstaller. " _
+    fi
+    exit "$1"
+}
+yes_no() {   # yes_no <question> <default y|n>: 0 = yes
+    local q="$1" d="$2" a
+    if [ -n "$BUA" ]; then
+        dialog --title "GeForce NOW" --yesno "$q" 0 0; return $?
+    elif [ -t 0 ]; then
+        if [ "$d" = y ]; then read -r -p "$q [Y/n] " a; case "$a" in n|N|no|NO) return 1 ;; *) return 0 ;; esac
+        else read -r -p "$q [y/N] " a; case "$a" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac; fi
+    fi
+    [ "$d" = y ]
+}
+
+[ -d "$USERDATA/system" ] || { echo "This must be run on Batocera or HippOS."; finish 1; }
+
+if [ "$ALL" != 1 ]; then
+    echo
+    yes_no "You are about to remove GeForce NOW from EmulationStation. Are you sure?" n || { say "Nothing was changed."; finish 0; }
+fi
+
+# Launch Single Game (came with this package): keep it for other systems?
+launchsingle=keep
+if [ -f "$ES/scripts/system-selected/launchsingle-arm.sh" ] || [ -f "$ES/scripts/game-selected/launchsingle-launch.sh" ]; then
+    if [ "$ALL" = 1 ]; then
+        launchsingle=remove
+    else
+        echo
+        yes_no "Keep Launch Single Game (opens a system's only game straight away) for your other systems?" y || launchsingle=remove
+    fi
+fi
+
+# NVIDIA's app (2-3 GB, with your NVIDIA sign-in): keep it?
+remove_app=no
+if command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1; then
+    if [ "$ALL" = 1 ]; then
+        remove_app=yes
+    else
+        echo
+        yes_no "Also remove NVIDIA's GeForce NOW app (about 2-3 GB, and your NVIDIA sign-in on this machine)?" n && remove_app=yes
+    fi
+fi
+
+if [ -f "$FILES/Uninstall-GeForceNOW.sh" ]; then
+    say "Removing GeForce NOW..."
+    GFN_LAUNCHSINGLE="$launchsingle" GFN_REMOVE_APP="$remove_app" bash "$FILES/Uninstall-GeForceNOW.sh"
+    cat "$LOGDIR/gfn-install.log" 2>/dev/null
+else
+    say "GeForce NOW's uninstaller wasn't found (it was never fully installed?); removing its files directly..."
+    rm -f "$ES/es_systems_gfn.cfg"
+    rm -rf "$USERDATA/roms/gfn"
+    rm -f "$USERDATA"/system/.local/share/applications/gfn-*.desktop /usr/share/applications/gfn-*.desktop "$USERDATA"/.local/share/applications/gfn-*.desktop
+    rm -rf "$USERDATA/system/.cache/menus"
+fi
+
+# the add-on's folder: keep the settings for a reinstall?
+if [ -d "$FILES" ]; then
+    keep=y
+    if [ "$ALL" = 1 ]; then
+        keep=n
+    else
+        echo
+        yes_no "Keep the add-on's settings (config.json) for a later reinstall?" y || keep=n
+    fi
+    if [ "$keep" = n ]; then
+        rm -rf "$FILES"
+        say "Deleted $FILES."
+    else
+        ( cd "$FILES" 2>/dev/null && rm -rf launchsingle theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
+            hippos-theme-files.txt added-to-list theme-installed.txt catalog-cache.json gamelist-state.json __pycache__ )
+        cat > "$FILES/KEPT-FOR-REINSTALL.txt" <<'KEPT_EOF'
+The GeForce NOW add-on was uninstalled; its settings (config.json) were
+kept so a reinstall keeps your choices. Delete this folder to remove them:
+    /userdata/system/add-ons/gfn
+KEPT_EOF
+        say "Kept the settings in $FILES."
+    fi
+fi
+
+echo
+say "Done. GeForce NOW has been removed from EmulationStation."
+[ "$remove_app" = no ] && command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1 \
+    && say "NVIDIA's app is still installed; remove it later with: flatpak uninstall com.nvidia.geforcenow"
+if [ -z "$BUA" ] && command -v curl >/dev/null 2>&1; then
+    setsid bash -c "sleep 2; curl -s -m 10 http://127.0.0.1:1234/reloadgames" < /dev/null > /dev/null 2>&1 &
+    say "EmulationStation updates its carousel in a moment."
+fi
+finish 0
+}

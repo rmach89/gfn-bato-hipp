@@ -1,0 +1,110 @@
+#!/bin/bash
+# GeForce NOW Settings (F1 > Applications > GeForce NOW Settings): a small
+# menu in a terminal window for the add-on's own settings. The stream itself
+# (resolution, frame rate...) is set in NVIDIA's app, in its Settings.
+#   gfn-settings.sh             the menu (in this terminal)
+#   gfn-settings.sh --window    open it in a terminal window (the F1 shortcut)
+FILES=/userdata/system/add-ons/gfn
+CONFIG="$FILES/config.json"
+TITLE="GeForce NOW Settings"
+
+if [ "$1" = "--window" ]; then
+    for t in xterm lxterminal xfce4-terminal; do
+        command -v $t >/dev/null 2>&1 || continue
+        case $t in
+            xterm) exec xterm -T "$TITLE" -geometry 100x32 -fa Monospace -fs 13 -e bash "$0" ;;
+            lxterminal) exec lxterminal --title="$TITLE" -e bash "$0" ;;
+            xfce4-terminal) exec xfce4-terminal --title="$TITLE" -x bash "$0" ;;
+        esac
+    done
+    echo "$(date): settings: no terminal program found; run: bash $0" >> /userdata/system/logs/gfn.log
+    exit 1
+fi
+
+get() {
+    python3 - "$CONFIG" "$1" "$2" <<'PY' 2>/dev/null || echo "$2"
+import json, sys
+try:
+    v = json.load(open(sys.argv[1])).get(sys.argv[2], sys.argv[3])
+except Exception:
+    v = sys.argv[3]
+print(str(v).lower() if isinstance(v, bool) else v)
+PY
+}
+set_value() {   # set_value <key> <json value>
+    python3 - "$CONFIG" "$1" "$2" <<'PY'
+import json, os, sys, tempfile
+p, k, v = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+try:
+    c = json.load(open(p))
+except Exception:
+    c = {}
+c[k] = v
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p))
+with os.fdopen(fd, "w") as f:
+    f.write(json.dumps(c, indent=2) + "\n")
+os.replace(tmp, p)
+PY
+}
+
+update_list() {
+    echo
+    python3 "$FILES/Sync-GameList.py" "$@"
+    echo
+    read -r -p "Press Enter to go back. " _
+}
+
+while true; do
+    clear
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"
+    case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; *) gls="off (just GeForce NOW itself)" ;; esac
+    app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
+    cat <<MENU
+ ===================================================================
+   GeForce NOW Settings            (add-on v$(get version ?))
+ ===================================================================
+   $app
+
+   1  Game list in EmulationStation:   $gls
+   2  3D game boxes:                   $([ "$b3" = false ] && echo off || echo on)
+   3  Update the game list now
+   4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
+   5  Update NVIDIA's GeForce NOW app
+   6  Install a browser for signing in (Firefox, once; about 300 MB)
+   7  Show the last launch's log
+   q  Quit
+
+   Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
+MENU
+    read -r -p " Choose: " c
+    case "$c" in
+        1)
+            echo
+            echo "   l  Your GeForce NOW library (the games on the stores you've linked in the app)"
+            echo "   a  Every GeForce NOW game (thousands: takes a long time and a lot of space)"
+            echo "   o  Off (just GeForce NOW itself)"
+            read -r -p "   Game list: " g
+            case "$g" in l|L) v=library ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
+            set_value game_list "\"$v\""
+            update_list "$v"
+            ;;
+        2)
+            if [ "$b3" = false ]; then set_value game_list_3d true; else set_value game_list_3d false; fi
+            [ "$gl" != off ] && update_list "$gl"
+            ;;
+        3) update_list "$gl" ;;
+        4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
+        5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
+        6)
+            echo
+            echo "   NVIDIA's app signs you in through a web page. This installs Firefox (from Flathub)"
+            echo "   so that page can open on this machine; after you've signed in once you can remove it"
+            echo "   with: flatpak uninstall org.mozilla.firefox"
+            read -r -p "   Install Firefox now? [y/N] " a
+            case "$a" in y|Y|yes) flatpak install $([ "$(id -u)" = 0 ] && echo --system || echo --user) -y flathub org.mozilla.firefox ;; esac
+            read -r -p "Press Enter to go back. " _
+            ;;
+        7) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        q|Q) exit 0 ;;
+    esac
+done
