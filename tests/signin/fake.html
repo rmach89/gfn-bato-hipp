@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Sign in (fake NVIDIA)</title>
+<style>body{background:#111;color:#eee;font:20px sans-serif;padding:40px} input{display:block;margin:12px 0;font-size:22px;padding:8px;width:420px} button,a{font-size:20px;margin:10px}</style></head>
+<body><h1>Fake sign-in</h1>
+<form id="f" action="http://localhost:8801/callback" method="get">
+<input id="email" name="email" type="email" placeholder="Email">
+<input id="pw" type="password" placeholder="Password">
+<button id="next" type="submit">Sign in</button>
+</form>
+<a id="forgot" href="#forgot">Forgot password?</a> <button id="google" type="button" onclick="window.googleClicked=true">Continue with Google</button>
+<div id="out"></div>
+<script>
+// React-style: the page keeps its own copy of what's typed, from input events only
+window.typed = {}; document.addEventListener('input', e => { window.typed[e.target.id] = e.target.value; });
+</script></body></html>

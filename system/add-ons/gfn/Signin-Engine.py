@@ -10,10 +10,12 @@ Where the engine comes from, first that works:
      installed: its files are linked (not copied) into signin-runtime, so it
      takes no extra space, and the sign-in window goes in beside them. Their
      own app isn't touched.
-  2. Only with "sign_in_engine_download": true in config.json (off by
-     default: nothing is downloaded): Electron from its official GitHub
-     releases (about 100 MB, checked against Electron's published SHA-256
-     checksums), the same way those add-ons get it.
+  2. Otherwise its own copy of the same engine, set up the same way those
+     add-ons set up theirs: Electron from its official GitHub releases (about
+     100 MB, checked against Electron's published SHA-256 checksums), the
+     newest version, or the one in config.json's "electron_version". The
+     installer does this, so it's ready before you first sign in.
+     ("sign_in_engine_download": false turns the download off.)
 It's an engine for this one window, not a web browser: the window opens
 nothing but NVIDIA's sign-in pages and closes itself when you're signed in.
 """
@@ -96,8 +98,16 @@ def download():
     free_mb = shutil.disk_usage(FILES).free // (1 << 20)
     if free_mb < 400:
         raise RuntimeError(f"only {free_mb} MB free; the sign-in window's engine needs about 400 MB for a moment")
-    with get("https://api.github.com/repos/electron/electron/releases/latest", "application/vnd.github+json") as r:
-        version = json.loads(r.read().decode())["tag_name"]
+    version = ""
+    try:   # the version config.json asks for (the same setting as Xbox Cloud Gaming's and Luna's)
+        version = str(json.load(open(os.path.join(FILES, "config.json"))).get("electron_version", "")).strip()
+    except Exception:
+        pass
+    if version:
+        version = version if version.startswith("v") else "v" + version
+    else:
+        with get("https://api.github.com/repos/electron/electron/releases/latest", "application/vnd.github+json") as r:
+            version = json.loads(r.read().decode())["tag_name"]
     name = f"electron-{version}-linux-{arch()}.zip"
     base = f"{OFFICIAL}{version}/"
     with get(base + "SHASUMS256.txt", "text/plain") as r:
@@ -155,12 +165,12 @@ def main():
         put_app(RUNTIME)   # the sign-in window as this version has it
     elif not from_donor():
         try:
-            allow = json.load(open(os.path.join(FILES, "config.json"))).get("sign_in_engine_download", False) is True
+            allow = json.load(open(os.path.join(FILES, "config.json"))).get("sign_in_engine_download", True) is not False
         except Exception:
             allow = False
         if not allow:
             raise RuntimeError("neither Xbox Cloud Gaming's nor Amazon Luna's engine is here, and downloading one is "
-                               "off (\"sign_in_engine_download\": true in config.json turns it on)")
+                               "turned off (\"sign_in_engine_download\": false in config.json)")
         download()
     print(exe)
     return 0

@@ -300,6 +300,18 @@ if [ -z "$GFN_SKIP_APP" ]; then
     bash "$FILES/Setup-App.sh" || echo "Note: NVIDIA's GeForce NOW app isn't installed yet. It will be tried again the first time you launch GeForce NOW."
 fi
 
+# the sign-in window's engine (the same Electron as Xbox Cloud Gaming and
+# Amazon Luna): theirs, linked, when one of them is here; otherwise its own
+# copy from Electron's GitHub releases (about 100 MB). Without internet now,
+# it's set up the first time the sign-in window is needed.
+if [ -z "$GFN_SKIP_APP" ]; then
+    if python3 "$FILES/Signin-Engine.py" >/dev/null; then
+        echo "The sign-in window is ready."
+    else
+        echo "Note: the sign-in window's engine isn't set up yet; it's tried again the first time you sign in."
+    fi
+fi
+
 # write the uninstaller into the add-on folder (not Ports; run uninstall.sh)
 cat > "$FILES/Uninstall-GeForceNOW.sh" <<'UNINSTALL_EOF'
 #!/bin/bash

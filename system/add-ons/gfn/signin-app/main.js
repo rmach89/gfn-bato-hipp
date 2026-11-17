@@ -9,7 +9,7 @@
 // Steam) open in it. When the sign-in hands back to NVIDIA's app (a page on
 // this machine, "localhost"), that page is opened so the app gets it, and the
 // window closes by itself a moment later.
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -19,7 +19,7 @@ function log(msg) {
   try { fs.appendFileSync(LOG, `${new Date().toISOString()} ${msg}\n`); } catch (e) { /* ignore */ }
 }
 
-const START = process.argv.find((a) => /^https:\/\//i.test(a));
+const START = process.argv.find((a) => /^https:\/\//i.test(a) || (process.env.GFN_SIGNIN_TEST_HOST && a.startsWith('http://' + process.env.GFN_SIGNIN_TEST_HOST)));
 const ALLOWED = [
   /(^|\.)nvidia\.com$/i, /(^|\.)nvidiagrid\.net$/i, /(^|\.)geforcenow\.com$/i, /(^|\.)geforce\.com$/i,
   /(^|\.)google\.com$/i, /(^|\.)gstatic\.com$/i, /(^|\.)googleusercontent\.com$/i, /(^|\.)recaptcha\.net$/i,
@@ -30,9 +30,12 @@ const ALLOWED = [
   /(^|\.)hcaptcha\.com$/i, /(^|\.)arkoselabs\.com$/i, /(^|\.)cloudflare\.com$/i,
 ];
 function isLocal(u) { return (u.protocol === 'http:' || u.protocol === 'https:') && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname); }
+// for the tests only: one more host (a local fake sign-in page)
+const TEST_HOST = process.env.GFN_SIGNIN_TEST_HOST || '';
 function allowed(url) {
   let u;
   try { u = new URL(url); } catch (e) { return false; }
+  if (TEST_HOST && u.host === TEST_HOST) return true;
   if (isLocal(u)) return true;
   if (u.protocol === 'about:' || u.protocol === 'data:') return true;
   return u.protocol === 'https:' && ALLOWED.some((re) => re.test(u.hostname));
@@ -77,11 +80,15 @@ app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar');
 app.whenReady().then(() => {
   if (!START) { log('no sign-in address given'); app.quit(); return; }
   // a plain Chrome on Linux: Google turns away sign-ins from "embedded" browsers
-  const ua = session.defaultSession.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*gfn-signin\/\S+/, '');
+  const ua = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
   session.defaultSession.setUserAgent(ua);
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(false));
 
+  // the whole screen, also where there's no window manager to make it
+  // fullscreen (Batocera's bare X11 screen)
+  const area = screen.getPrimaryDisplay().bounds;
   win = new BrowserWindow({
+    x: area.x, y: area.y, width: area.width, height: area.height, frame: false,
     fullscreen: true, kiosk: true, backgroundColor: '#0b0d09', autoHideMenuBar: true, show: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

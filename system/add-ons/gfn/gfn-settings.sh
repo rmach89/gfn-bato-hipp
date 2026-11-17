@@ -59,8 +59,8 @@ while true; do
     gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"
     if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready"
     elif [ -x /userdata/system/add-ons/luna/runtime/electron ] || [ -x /userdata/system/add-ons/xcloud/runtime/electron ]; then eng="uses Xbox Cloud Gaming's or Luna's engine"
-    elif grep -qE '"sign_in_engine_download": *true' "$CONFIG" 2>/dev/null; then eng="downloads its engine the first time, about 100 MB"
-    else eng="needs Xbox Cloud Gaming or Luna installed"; fi
+    elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="needs Xbox Cloud Gaming or Luna installed"
+    else eng="gets its engine the next time it's needed, about 100 MB"; fi
     case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
     cat <<MENU
@@ -76,7 +76,7 @@ while true; do
    5  Update NVIDIA's GeForce NOW app
    6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
    7  Show the last launch's log
-   8  Remove the sign-in window's engine (once you're signed in)
+   8  Remove the sign-in window's engine (once you're signed in; it comes back if needed)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
