@@ -300,10 +300,9 @@ if [ -z "$GFN_SKIP_APP" ]; then
     bash "$FILES/Setup-App.sh" || echo "Note: NVIDIA's GeForce NOW app isn't installed yet. It will be tried again the first time you launch GeForce NOW."
 fi
 
-# the sign-in window's engine (the same Electron as Xbox Cloud Gaming and
-# Amazon Luna): theirs, linked, when one of them is here; otherwise its own
-# copy from Electron's GitHub releases (about 100 MB). Without internet now,
-# it's set up the first time the sign-in window is needed.
+# the sign-in window's own engine (the same Electron as Xbox Cloud Gaming and
+# Amazon Luna, its own copy) from Electron's GitHub releases (about 100 MB).
+# Without internet now, it's set up the first time the sign-in window is needed.
 if [ -z "$GFN_SKIP_APP" ]; then
     if python3 "$FILES/Signin-Engine.py" >/dev/null; then
         echo "The sign-in window is ready."

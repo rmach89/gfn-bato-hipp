@@ -4,7 +4,7 @@
 #   Signin-Window.sh <sign-in address>
 # Run by Signin-Helper.sh when NVIDIA's app asks you to sign in (with
 # "sign_in_window": true in config.json). Gets its engine ready first
-# (Signin-Engine.py: Xbox Cloud Gaming's or Amazon Luna's, else a download).
+# (Signin-Engine.py: its own copy of the engine Xbox Cloud Gaming and Luna use).
 FILES=/userdata/system/add-ons/gfn
 LOG=/userdata/system/logs/gfn-signin.log
 URL="$1"

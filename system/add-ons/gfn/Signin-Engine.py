@@ -1,31 +1,25 @@
 #!/usr/bin/env python3
-"""Gets the browser engine (Electron) ready for the GeForce NOW sign-in
-window (signin-app), without installing a web browser.
+"""Gets the GeForce NOW sign-in window's own browser engine (Electron) ready:
+the same engine Xbox Cloud Gaming and Amazon Luna use, set up the same way,
+but its own copy, so GeForce NOW doesn't depend on either add-on.
 
   Signin-Engine.py           ready it (prints the path of the engine to run)
-  Signin-Engine.py --remove  delete it (after you've signed in; nothing else uses it)
+  Signin-Engine.py --remove  delete it (after you've signed in; it's set up
+                             again the next time it's needed)
 
-Where the engine comes from, first that works:
-  1. The Xbox Cloud Gaming or Amazon Luna add-on's engine, if either is
-     installed: its files are linked (not copied) into signin-runtime, so it
-     takes no extra space, and the sign-in window goes in beside them. Their
-     own app isn't touched.
-  2. Otherwise its own copy of the same engine, set up the same way those
-     add-ons set up theirs: Electron from its official GitHub releases (about
-     100 MB, checked against Electron's published SHA-256 checksums), the
-     newest version, or the one in config.json's "electron_version". The
-     installer does this, so it's ready before you first sign in.
-     ("sign_in_engine_download": false turns the download off.)
-It's an engine for this one window, not a web browser: the window opens
-nothing but NVIDIA's sign-in pages and closes itself when you're signed in.
+Electron comes from its official GitHub releases (about 100 MB, checked
+against Electron's published SHA-256 checksums): the newest version, or the
+one in config.json's "electron_version". The installer runs this, so it's
+ready before you first sign in. ("sign_in_engine_download": false stops it
+from downloading.) It's an engine for this one window, not a web browser:
+the window opens nothing but NVIDIA's sign-in pages and closes itself when
+you're signed in.
 """
 import hashlib, json, os, platform, shutil, stat, sys, tempfile, urllib.request, zipfile
 
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 RUNTIME = os.path.join(FILES, "signin-runtime")
 APP = os.path.join(FILES, "signin-app")
-DONORS = [p for p in os.environ.get("GFN_SIGNIN_DONORS", "").split(":") if p] or [
-    "/userdata/system/add-ons/luna/runtime", "/userdata/system/add-ons/xcloud/runtime"]
 OFFICIAL = "https://github.com/electron/electron/releases/download/"
 UA = "gfn-signin-engine/1.0"
 
@@ -49,44 +43,6 @@ def put_app(runtime):
         elif os.path.isdir(p):
             shutil.rmtree(p)
     shutil.copytree(APP, os.path.join(res, "app"))
-
-
-def link_tree(src, dst):
-    """dst: the same files as src, as hard links (no extra space; copies where
-    linking isn't possible), without the donor's own app (resources/app*)."""
-    for root, dirs, files in os.walk(src):
-        rel = os.path.relpath(root, src)
-        if rel == "resources":
-            dirs[:] = [x for x in dirs if not x.startswith("app")]
-        os.makedirs(os.path.join(dst, rel), exist_ok=True)
-        for f in files:
-            if rel == "resources" and (f.startswith("app") or f == "default_app.asar"):
-                continue
-            s, d = os.path.join(root, f), os.path.join(dst, rel, f)
-            if os.path.islink(s):
-                os.symlink(os.readlink(s), d)
-                continue
-            try:
-                os.link(s, d)
-            except OSError:
-                shutil.copy2(s, d)
-
-
-def from_donor():
-    for donor in DONORS:
-        exe = os.path.join(donor, "electron")
-        if os.path.isfile(exe) and os.access(exe, os.X_OK):
-            say(f"Using the browser engine that's already here ({donor}); nothing to download.")
-            tmp = RUNTIME + ".new"
-            shutil.rmtree(tmp, ignore_errors=True)
-            link_tree(donor, tmp)
-            put_app(tmp)
-            shutil.rmtree(RUNTIME, ignore_errors=True)
-            os.rename(tmp, RUNTIME)
-            with open(os.path.join(RUNTIME, ".signin-from.json"), "w") as f:
-                json.dump({"donor": donor}, f)
-            return True
-    return False
 
 
 def arch():
@@ -163,14 +119,14 @@ def main():
     exe = os.path.join(RUNTIME, "electron")
     if os.path.isfile(exe):
         put_app(RUNTIME)   # the sign-in window as this version has it
-    elif not from_donor():
+    else:
         try:
             allow = json.load(open(os.path.join(FILES, "config.json"))).get("sign_in_engine_download", True) is not False
         except Exception:
             allow = False
         if not allow:
-            raise RuntimeError("neither Xbox Cloud Gaming's nor Amazon Luna's engine is here, and downloading one is "
-                               "turned off (\"sign_in_engine_download\": false in config.json)")
+            raise RuntimeError("its engine isn't here, and downloading it is turned off "
+                               "(\"sign_in_engine_download\": false in config.json)")
         download()
     print(exe)
     return 0

@@ -2,9 +2,8 @@
 // GeForce NOW sign-in window: opens NVIDIA's sign-in page fullscreen so you
 // can sign in to NVIDIA's GeForce NOW app without installing a web browser.
 //   electron <this folder> <sign-in address>
-// It runs on the browser engine (Electron) that the Xbox Cloud Gaming or
-// Amazon Luna add-on already put on this machine, or on one downloaded for it
-// (Signin-Engine.py). Only NVIDIA's sign-in pages (and the sign-in services
+// It runs on its own copy of the browser engine (Electron) that Xbox Cloud
+// Gaming and Amazon Luna use, set up by Signin-Engine.py. Only NVIDIA's sign-in pages (and the sign-in services
 // NVIDIA offers: Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic,
 // Steam) open in it. When the sign-in hands back to NVIDIA's app (a page on
 // this machine, "localhost"), that page is opened so the app gets it, and the
