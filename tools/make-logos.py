@@ -13,6 +13,8 @@ OUT = os.path.join(HERE, "..", "system", "add-ons", "gfn")
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "source", "geforce-now-badge.jpg")
 GREEN = (118, 185, 0)
 GREY = (64, 64, 64)
+GREEN_BADGE = (119, 185, 0)   # the badge's own green
+DARK = (28, 28, 28)           # the badge's black panel
 
 
 def is_green(p):
@@ -39,6 +41,31 @@ def green_panel_right(im):
         if x > 10 and col < im.height * 0.3:
             return x
     return im.width // 3
+
+
+def eye_mask(icon_path):
+    """The eye logo from the app icon (bright green on dark), as a soft mask, trimmed."""
+    ic = Image.open(icon_path).convert("RGB")
+    g = ic.getchannel("G")
+    m = g.point(lambda v: 0 if v < 95 else 255 if v > 140 else int((v - 95) * 255 / 45))
+    return m.crop(m.getbbox())
+
+
+def clean_panel(big, icon_path):
+    """The badge's green panel without the NVIDIA lettering: plain green, with
+    the eye logo (drawn dark, as on the badge) in its middle."""
+    right = green_panel_right(big)
+    out = big.copy()
+    d = ImageDraw.Draw(out)
+    green = GREEN_BADGE
+    d.rectangle([0, 0, right - 1, big.height - 1], fill=green + (255,))
+    eye = eye_mask(icon_path)
+    # with a margin all round: at most half the panel's height, 64% of its width
+    k = min(big.height * 0.50 / eye.height, right * 0.64 / eye.width)
+    eye = eye.resize((round(eye.width * k), round(eye.height * k)), Image.Resampling.LANCZOS)
+    dark = Image.new("RGBA", eye.size, DARK + (255,))
+    out.paste(dark, ((right - eye.width) // 2, (big.height - eye.height) // 2), eye)
+    return out
 
 
 def white_version(badge):
@@ -97,6 +124,9 @@ if __name__ == "__main__":
     badge = src.crop(box)
     scale = 1500 / badge.width                      # the carousel logo, about as wide as the Xbox one
     big = badge.resize((1500, round(badge.height * scale)), Image.Resampling.LANCZOS).convert("RGBA")
+    icon_src = os.path.join(HERE, "source", "geforce-now-icon.png")
+    if os.path.exists(icon_src):
+        big = clean_panel(big, icon_src)   # no NVIDIA lettering, the eye centred
     big.save(os.path.join(OUT, "gfn.png"), optimize=True)
     white_version(big).save(os.path.join(OUT, "gfn-hippos.png"), optimize=True)
     canvas = Image.new("RGBA", (1536, 1024), (0, 0, 0, 0))
