@@ -1,6 +1,6 @@
 # Changelog
 
-Every version of the GeForce NOW add-on for Batocera and HippOS. Download them from [Releases](https://github.com/rmach89/gfn-batocera-hippos/releases).
+Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash`.
 
 ## 1.0.0
 
@@ -10,8 +10,11 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - GeForce NOW in the carousel, with the NVIDIA GeForce NOW logo and a background, in every theme that has system logos (and HippOS's built-in theme).
 - Your games in EmulationStation's list: your GeForce NOW library (read from the app's saved pages), every GeForce NOW game (NVIDIA's catalog), or off. Each game opens NVIDIA's app straight into it.
 - Box art, clear logos, release dates, ratings, players and kid-friendly flags from the LaunchBox Games Database.
-- 3D game boxes in GeForce NOW green (LaunchBox's box scans, Steam's tall covers or NVIDIA's key art), with a badge for the store each game plays from (the Steam, Epic, Ubisoft and Xbox logos, the name for the others).
+- 3D game boxes in GeForce NOW green, with a badge for the store each game plays from (Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos, the name for others). Art order: NVIDIA's first, then Steam's tall covers, then LaunchBox. LaunchBox spine scans are used when they exist; any other banner on a cover or spine top is replaced by the GeForce NOW header.
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
 - No web browser is used or installed.
+- Installed from this repository with one line (`install.sh`); no zip files. Run it again to update.
+- A `gfn` service, linked from `/userdata/system/services` and enabled with `batocera-services` / `hippos-services`, keeps the shortcuts and carousel art in place.
+- HippOS: NVIDIA's app installed for the `hippos` user, like HippOS's own Flatpaks.
 - GeForce NOW Settings and Uninstaller in F1 → Applications; Launch Single Game (optional).
 - 64-bit PCs and Steam Deck only (NVIDIA's Linux app isn't made for ARM).
