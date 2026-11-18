@@ -2,7 +2,11 @@
 
 Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://batocera.org) and [HippOS](https://hippos-linux.org). This add-on installs **NVIDIA's official GeForce NOW app for Linux** and adds GeForce NOW to the carousel. It can also fill EmulationStation's list with the games in your GeForce NOW library, with their pictures and 3D game boxes. Picking a game opens NVIDIA's app straight into that game.
 
-**[⬇ Download the latest release](https://github.com/rmach89/gfn-batocera-hippos/releases/latest)**
+**Install with one line** (no zip to download):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash
+```
 
 > **Unofficial project, use at your own risk.** Not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
 
@@ -35,7 +39,10 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
   - **Off**: just GeForce NOW itself.
   - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
 - **LaunchBox Games Database**: real box art, clear logos (EmulationStation's marquee), release dates, community ratings, player counts and ESRB ratings (E and E10+ games are marked kid-friendly). LaunchBox publishes its whole database as one daily file; the add-on downloads it every two weeks, keeps only the GeForce NOW games from it (a small `launchbox-index.json`), and deletes the download. Turn it off with `"launchbox": false`.
-- **3D game boxes**: a black case with the GeForce NOW header, green line and the game's name on the spine, and a badge in the bottom-left corner for the store the game plays from, in the same style as Xbox Cloud Gaming's control badges: the Steam, Epic, Ubisoft and Xbox logos, and the name for the others (EA, BATTLE.NET, GOG). The cover is LaunchBox's box scan when it has one, else Steam's tall cover, else NVIDIA's wide key art shown whole over a blurred copy of itself.
+- **3D game boxes**: a black case with the GeForce NOW header and green line on top, and a badge in the bottom-left corner for the store the game plays from, in the same style as Xbox Cloud Gaming's control badges: Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos (the store's name for any other).
+  - **Cover art order:** NVIDIA's own art first, then Steam's tall cover, then LaunchBox's box scan. Wide art is shown whole over a blurred copy of itself.
+  - **Spine:** LaunchBox's spine scan when it has one, else a black spine with the game's name.
+  - **GeForce NOW stays on top:** a cover or spine that comes with another banner across its top (an Xbox or PC band, say) gets that band replaced by the GeForce NOW header.
 - **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
 - **Sign-in window, no web browser**: when NVIDIA's app asks for its sign-in page, it opens fullscreen in the add-on's own sign-in window, with the controller and an on-screen keyboard (A types, X deletes, Y capitals, LB/RB symbols, Menu is Done; hold View + Menu to close it). It opens nothing but NVIDIA's sign-in pages (and the Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic and Steam sign-ins NVIDIA offers), hands the sign-in back to NVIDIA's app and closes itself. It runs on its own copy of the same engine as Xbox Cloud Gaming and Amazon Luna (Electron), which the installer gets from Electron's GitHub releases the same way they do (about 100 MB, checked against Electron's checksums); it doesn't need either add-on.
 - **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
@@ -44,6 +51,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 ![3D game boxes (made-up sample games)](docs/images/3-3d-boxes.jpg)
 ![The store badges up close](docs/images/3b-store-badge-closeup.png)
 ![The sign-in window on its real engine (on a test page)](docs/images/7-signin-window-real.png)
+![A cover's platform banner and a spine scan's top, replaced by the GeForce NOW header](docs/images/8-banner-and-spine.jpg)
 
 ## What you need
 
@@ -58,7 +66,8 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 Everything goes in `/userdata`: nothing is put in HippOS's system area, so its updates leave the add-on alone.
 
 - **Carousel logo:** HippOS's built-in theme shows each system's logo in one colour, tinted to match the theme. The add-on gives it a one-colour GeForce NOW logo (the eye and the name), placed with HippOS's password-free `sudo` and put back after HippOS updates.
-- **NVIDIA's app:** installed as a Flatpak for your user (`flatpak --user`). Flatpak must be on HippOS first (`sudo apt install flatpak`); the installer stops and says so if it isn't.
+- **NVIDIA's app:** installed as a Flatpak for the `hippos` user (`flatpak --user`), the way HippOS installs its own Flatpaks. Flatpak must be on HippOS first (`sudo apt install flatpak`); the installer stops and says so if it isn't. HippOS lists every installed Flatpak in its own Flatpak system, so NVIDIA's app shows up there too; picking it there opens the app without the add-on's extras (View + Menu exit, game list update).
+- **Service:** the `gfn` service is added through `hippos-services` (EmulationStation → Services). HippOS doesn't start services at boot, so the carousel logo is put back by an EmulationStation start script (a link to the add-on's own script) instead.
 - **F1 menu:** the three shortcuts go in the desktop's applications menu.
 - **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while NVIDIA's app is open, so they don't reach the game; they're back when it closes.
 - **View + Menu exit:** it reads the controllers directly, so your user must be in the `input` group. If it isn't, `gfn.log` says so.
@@ -68,14 +77,24 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 
 ## Install
 
-1. Download the newest zip from **[Releases](https://github.com/rmach89/gfn-batocera-hippos/releases/latest)** and unzip it into the share folder (`/userdata`). That gives you `/userdata/GeForce NOW`.
-2. Open a terminal (F1 → Applications → xterm, or SSH) and run:
-   ```bash
-   bash "/userdata/GeForce NOW/install.sh"
-   ```
-3. It installs the add-on, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel.
+Open a terminal (F1 → Applications → xterm, or SSH) and run:
 
-With just the installer: `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh -o /tmp/gfn-install.sh && bash /tmp/gfn-install.sh`
+```bash
+curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash
+```
+
+It downloads the add-on straight from this repository, installs it, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel. There are no zip files to download.
+
+- **Updating:** run the same line again. Your settings are kept. A copy already installed also checks this repository for a newer version and offers it.
+- **This branch (the sign-in window):** `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/signin-window/install.sh | bash`. The line with `main` goes back to the version without it.
+
+### How it hooks into Batocera and HippOS
+
+Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links to it:
+
+- **Service:** `/userdata/system/services/gfn` is a link to `gfn-service.sh`, enabled with `batocera-services` (or `hippos-services`), so it shows in System settings → Services. At boot Batocera's own service starter runs it, and it links the F1 shortcuts and carousel art back into place.
+- **HippOS start script:** `/userdata/system/configs/emulationstation/scripts/start/gfn-theme-logo.sh` is a link to the add-on's logo script.
+- **Older Batocera** without `batocera-services`: a line in `custom.sh` instead.
 
 ## First start
 

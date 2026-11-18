@@ -1,12 +1,11 @@
 #!/bin/bash
-# One-step installer for GeForce NOW on Batocera (and HippOS).
-# Run it from the extracted zip folder in a terminal (F1 > Applications >
-# xterm, or SSH):
-#     bash "/userdata/GeForce NOW/install.sh"
-# Or on its own, with nothing else next to it: it then downloads the newest
-# release from GitHub into /userdata/GeForce NOW and installs that:
-#     curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh -o /tmp/gfn-install.sh
-#     bash /tmp/gfn-install.sh
+# One-step installer for GeForce NOW on Batocera (and HippOS). Everything
+# comes from this one script: in a terminal (F1 > Applications > xterm, or
+# SSH), run
+#     curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/signin-window/install.sh | bash
+# It downloads the add-on from GitHub and installs it (there are no zip
+# releases to download). Run it again to update. From a copy of the
+# repository (git clone), it installs that copy.
 # It copies the files into place and installs everything: the gfn
 # system, NVIDIA's official GeForce NOW app (from NVIDIA's Flatpak
 # repository, 2-3 GB the first time), Launch Single Game if you want it (it
@@ -31,7 +30,7 @@ fail() { echo "[GeForce NOW] ERROR: $*" >&2; exit 1; }
 OS=batocera
 [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ] && OS=hippos
 # On HippOS the installer asks nothing (its content downloader can't answer):
-# Launch Single Game is left off and a newer release, if any, is installed.
+# Launch Single Game is left off and a newer version, if any, is installed.
 ASK=1
 [ "$OS" = hippos ] && ASK=''
 can_ask() { [ -n "$ASK" ] && [ -t 0 ]; }
@@ -70,83 +69,75 @@ if [ -n "$mem_mb" ] && [ "$mem_mb" -lt 3800 ]; then
     say "Warning: this device has less than 4 GB of memory. NVIDIA's app may be slow."
 fi
 
-# --- on its own: download the newest release and install that ---
-# It's unpacked into /userdata/GeForce NOW, the same as unzipping it
-# yourself, and its installer runs from there (asking its questions in this
-# terminal, even when this script was piped into bash).
+# --- getting the add-on: straight from GitHub (there are no zip releases) ---
+# Run on its own (curl ... | bash, or a downloaded install.sh with nothing
+# next to it), it downloads the add-on as it is on GitHub now (the main
+# branch; GFN_BRANCH=<branch> for another), unpacks it in a temporary
+# folder, runs that copy's installer and deletes the folder. Running it
+# again is how you update.
+# Run from a copy of the repository (git clone), it installs that copy, and
+# first checks whether GitHub has a newer version (config.json's "version"):
+# GFN_NO_UPDATE_CHECK=1 skips the check; GFN_UPDATE=yes / no answers it ahead.
 REPO="${GFN_REPO:-rmach89/gfn-batocera-hippos}"
-if [ -n "$STANDALONE" ]; then
-    command -v curl >/dev/null 2>&1 || fail "Nothing to install next to this script, and curl isn't here to download it. Download the zip from https://github.com/$REPO/releases/latest instead."
-    say "No package next to this installer: getting the newest version from GitHub..."
-    rel_json="$(curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "${GFN_RELEASE_API:-https://api.github.com/repos/$REPO/releases/latest}" 2>/dev/null)"
-    read -r REL_VER REL_ZIP < <(printf '%s' "$rel_json" | python3 -c '
-import json, sys
-try:
-    r = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-tag = str(r.get("tag_name", "")).lstrip("vV")
-zips = [a.get("browser_download_url", "") for a in r.get("assets", []) if str(a.get("name", "")).lower().endswith(".zip")]
-if tag and zips:
-    print(tag, zips[0])
-' 2>/dev/null)
-    [ -n "$REL_ZIP" ] || fail "Couldn't get the newest release from GitHub (no internet, or no release with a zip yet). Nothing was installed."
-    say "Downloading v$REL_VER..."
+BRANCH="${GFN_BRANCH:-signin-window}"   # this branch: the sign-in window kept in reserve
+ARCHIVE="${GFN_ARCHIVE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH}"
+RAW="${GFN_RAW_URL:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
+
+# download the add-on into a temporary folder, then run its installer
+fetch_and_run() {
+    command -v curl >/dev/null 2>&1 || fail "curl isn't here to download the add-on from GitHub."
     TMPD="$(mktemp -d "$USERDATA/.gfn-download.XXXXXX" 2>/dev/null)" || fail "Couldn't make a folder in $USERDATA to download into."
-    if ! curl -fL -m 900 --progress-bar -o "$TMPD/package.zip" "$REL_ZIP" \
-       || ! python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$TMPD/package.zip" "$TMPD/x" 2>/dev/null; then
-        rm -rf "$TMPD"; fail "Couldn't download or unpack v$REL_VER. Nothing was installed."
+    say "Downloading GeForce NOW from github.com/$REPO ($BRANCH)..."
+    if ! curl -fL -m 900 --progress-bar -o "$TMPD/gfn.tar.gz" "$ARCHIVE" \
+       || ! python3 - "$TMPD/gfn.tar.gz" "$TMPD/x" <<'UNPACK_EOF' 2>/dev/null; then
+import os, sys, tarfile
+t = tarfile.open(sys.argv[1])
+out = os.path.realpath(sys.argv[2])
+for m in t.getmembers():
+    target = os.path.realpath(os.path.join(out, m.name))
+    if not (target == out or target.startswith(out + os.sep)) or m.issym() or m.islnk() or m.isdev():
+        if m.issym() or m.islnk() or m.isdev():
+            continue
+        raise SystemExit("unsafe path in the download")
+    t.extract(m, out)
+UNPACK_EOF
+        rm -rf "$TMPD"; fail "Couldn't download or unpack the add-on from GitHub (no internet?). Nothing was installed."
     fi
-    NEW_INSTALL="$(find "$TMPD/x" -maxdepth 3 -name install.sh -path '*/install.sh' | head -n1)"
-    PKG="$(dirname "$NEW_INSTALL" 2>/dev/null)"
-    if [ -z "$NEW_INSTALL" ] || [ ! -f "$PKG/system/add-ons/gfn/Launch-GeForceNOW.sh" ]; then
-        rm -rf "$TMPD"; fail "The download didn't look like an GeForce NOW package. Nothing was installed."
+    PKG="$(find "$TMPD/x" -maxdepth 2 -name install.sh -path '*/install.sh' -exec dirname {} \; | head -n1)"
+    if [ -z "$PKG" ] || [ ! -f "$PKG/system/add-ons/gfn/Launch-GeForceNOW.sh" ]; then
+        rm -rf "$TMPD"; fail "The download didn't look like the GeForce NOW add-on. Nothing was installed."
     fi
-    DEST="$USERDATA/GeForce NOW"
-    rm -rf "$DEST" && mv "$PKG" "$DEST" || { rm -rf "$TMPD"; fail "Couldn't put the package in $DEST."; }
-    rm -rf "$TMPD"
-    say "Unpacked v$REL_VER into $DEST. Running its installer..."
+    NEW_VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$PKG/system/add-ons/gfn/config.json" 2>/dev/null | head -n1)"
+    say "Got v${NEW_VER:-?}. Running its installer..."
     if [ -n "$ASK" ] && [ -z "$BUA" ] && [ ! -t 0 ] && ( : < /dev/tty ) 2>/dev/null; then
-        GFN_NO_UPDATE_CHECK=1 bash "$DEST/install.sh" < /dev/tty
+        GFN_NO_UPDATE_CHECK=1 bash "$PKG/install.sh" < /dev/tty; rc=$?
     else
-        GFN_NO_UPDATE_CHECK=1 bash "$DEST/install.sh"
+        GFN_NO_UPDATE_CHECK=1 bash "$PKG/install.sh"; rc=$?
     fi
-    exit $?
+    rm -rf "$TMPD"
+    exit $rc
+}
+
+if [ -n "$STANDALONE" ]; then
+    fetch_and_run
 fi
 
-# --- a newer version on GitHub? ---
-# The app's home: github.com/rmach89/gfn-batocera-hippos. Each version
-# is a Release there with its zip. If a newer one than this package is out,
-# it's offered (downloaded, unpacked and its installer run instead). No
-# internet, or GitHub not answering: this package installs as usual.
-# GFN_NO_UPDATE_CHECK=1 skips the check; GFN_UPDATE=yes / no answers
-# the question ahead of time.
+# a copy of the repository: is GitHub's newer?
 THIS_VERSION="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/system/add-ons/gfn/config.json" 2>/dev/null | head -n1)"
 newer_than() {   # is $1 a later version than $2?
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]
 }
 if [ -z "$GFN_NO_UPDATE_CHECK" ] && [ -n "$THIS_VERSION" ] && command -v curl >/dev/null 2>&1; then
-    say "This package: v$THIS_VERSION. Checking GitHub for a newer version..."
-    latest_json="$(curl -fsSL -m 15 -H 'Accept: application/vnd.github+json' "${GFN_RELEASE_API:-https://api.github.com/repos/$REPO/releases/latest}" 2>/dev/null)"
-    read -r LATEST LATEST_ZIP < <(printf '%s' "$latest_json" | python3 -c '
-import json, sys
-try:
-    r = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-tag = str(r.get("tag_name", "")).lstrip("vV")
-zips = [a.get("browser_download_url", "") for a in r.get("assets", []) if str(a.get("name", "")).lower().endswith(".zip")]
-if tag and zips:
-    print(tag, zips[0])
-' 2>/dev/null)
+    say "This copy: v$THIS_VERSION. Checking GitHub for a newer version..."
+    LATEST="$(curl -fsSL -m 15 "$RAW/system/add-ons/gfn/config.json" 2>/dev/null | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -n1)"
     if [ -z "$LATEST" ]; then
-        say "Couldn't reach GitHub (or no release there yet): installing this package."
+        say "Couldn't reach GitHub: installing this copy."
     elif newer_than "$LATEST" "$THIS_VERSION"; then
-        say "A newer version is out: v$LATEST (this package is v$THIS_VERSION)."
+        say "A newer version is on GitHub: v$LATEST (this copy is v$THIS_VERSION)."
         GET="${GFN_UPDATE:-}"
         [ -z "$GET" ] && [ "$OS" = hippos ] && GET=yes   # nothing asked on HippOS: the newer one
         if [ -z "$GET" ] && [ -n "$BUA" ] && [ -n "$ASK" ]; then
-            if ask_bua "GeForce NOW" "A newer version is out: v$LATEST (this package is v$THIS_VERSION). Download and install v$LATEST instead?"; then GET=yes; else GET=no; fi
+            if ask_bua "GeForce NOW" "A newer version is on GitHub: v$LATEST (this copy is v$THIS_VERSION). Download and install v$LATEST instead?"; then GET=yes; else GET=no; fi
         fi
         if [ -z "$GET" ]; then
             if can_ask; then
@@ -154,26 +145,10 @@ if tag and zips:
                 case "$a" in n|N|no|NO) GET=no ;; *) GET=yes ;; esac
             else
                 GET=no
-                say "(No one to ask here: installing this package. Run the installer in a terminal to get v$LATEST.)"
+                say "(No one to ask here: installing this copy. Run the installer in a terminal to get v$LATEST.)"
             fi
         fi
-        if [ "$GET" = yes ]; then
-            TMPD="$(mktemp -d "$USERDATA/.gfn-update.XXXXXX" 2>/dev/null)"
-            if [ -n "$TMPD" ] && curl -fL -m 600 --progress-bar -o "$TMPD/update.zip" "$LATEST_ZIP" \
-               && python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$TMPD/update.zip" "$TMPD/x" 2>/dev/null; then
-                NEW_INSTALL="$(find "$TMPD/x" -maxdepth 3 -name install.sh -path '*/install.sh' | head -n1)"
-                if [ -n "$NEW_INSTALL" ] && [ -f "$(dirname "$NEW_INSTALL")/system/add-ons/gfn/Launch-GeForceNOW.sh" ]; then
-                    say "Running the v$LATEST installer..."
-                    GFN_NO_UPDATE_CHECK=1 bash "$NEW_INSTALL"; rc=$?
-                    rm -rf "$TMPD"
-                    exit $rc
-                fi
-                say "The download didn't look like an GeForce NOW package: installing this one instead."
-            else
-                say "Couldn't download v$LATEST: installing this package instead."
-            fi
-            [ -n "$TMPD" ] && rm -rf "$TMPD"
-        fi
+        [ "$GET" = yes ] && fetch_and_run
     else
         say "This is the newest version."
     fi
@@ -213,7 +188,7 @@ MERGE_EOF
     fi
     cp -rf "$f" "$FILES/" || fail "Could not copy $name."
 done
-# fix Windows line endings on the installer, in case the zip was unpacked on a PC
+# fix Windows line endings on the installer, in case the files were copied from a PC
 tr -d '\r' < "$FILES/Install-GeForceNOW.sh" > "$FILES/Install-GeForceNOW.sh.tmp" \
     && mv "$FILES/Install-GeForceNOW.sh.tmp" "$FILES/Install-GeForceNOW.sh"
 

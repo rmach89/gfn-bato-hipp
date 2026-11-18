@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The store badges' icons (white on see-through, square), from the logos in
-tools/source (store-steam.jpg, store-epic.png, store-ubisoft.jpg, store-xbox.jpg), into
+tools/source (store-steam.jpg, store-epic.png, store-ubisoft.jpg, store-xbox.jpg,
+store-battlenet.jpg, store-ea.png, store-gog.jpg), into
 system/add-ons/gfn/store-icons/. Run from the repo root:
     python3 tools/make-store-icons.py
 Logos drawn dark on light (Steam, Epic) are turned around: the dark shape
 becomes white and its light details see-through, so they read on the
 badge's dark tile. Ubisoft's (white on black) keeps its swirl only. Xbox's
-sphere becomes a white disc with its X cut out.
+sphere becomes a white disc with its X cut out. Battle.net's blue becomes
+white; GOG's white square keeps its letters cut out, without the stars.
 """
 import os
 from PIL import Image, ImageOps
@@ -84,6 +86,37 @@ def xbox_disc(path):
     return white(ImageChops.subtract(disc, green))
 
 
+def coloured_shape(path):
+    """A coloured logo on white (Battle.net's blue): everything that isn't
+    the white background, by how far each pixel is from white."""
+    src = Image.open(path).convert("RGBA")
+    flat = Image.new("RGBA", src.size, (255, 255, 255, 255))
+    flat.alpha_composite(src)
+    from PIL import ImageChops
+    r, g, b = flat.convert("RGB").split()
+    least = ImageChops.darker(ImageChops.darker(r, g), b)        # white has every channel high
+    a = least.point(lambda v: 0 if v > 225 else 255 if v < 150 else int((225 - v) * 255 / 75))
+    return white(a)
+
+
+def gog_square(path):
+    """GOG's white square (its letters cut out) on a starry background: the
+    stars, outside and inside the letters, are cleaned away first."""
+    from PIL import ImageFilter
+    im = Image.open(path).convert("RGB")
+    r, g, b = im.split()
+    from PIL import ImageChops
+    least = ImageChops.darker(ImageChops.darker(r, g), b)
+    a = least.point(lambda v: 0 if v < 170 else 255 if v > 215 else int((v - 170) * 255 / 45))
+    # opening (shrink, then grow back): specks a few pixels wide (stars) vanish
+    clean = a.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(7))
+    box = clean.getbbox()
+    # the square's own edges come from the unshrunk mask; specks stay out
+    keep = clean.filter(ImageFilter.MaxFilter(5))
+    a = ImageChops.darker(a, keep).crop(box)
+    return white(a)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     square(dark_shape(os.path.join(SRC, "store-steam.jpg"))).save(os.path.join(OUT, "steam.png"), optimize=True)
@@ -93,4 +126,7 @@ if __name__ == "__main__":
     # the swirl only (the circle above the name)
     square(light_shape(os.path.join(SRC, "store-ubisoft.jpg"), (0, 0, W, int(H * 0.645)))).save(os.path.join(OUT, "ubisoft.png"), optimize=True)
     square(xbox_disc(os.path.join(SRC, "store-xbox.jpg")), pad=0.02).save(os.path.join(OUT, "xbox.png"), optimize=True)
+    square(coloured_shape(os.path.join(SRC, "store-battlenet.jpg"))).save(os.path.join(OUT, "battlenet.png"), optimize=True)
+    square(dark_shape(os.path.join(SRC, "store-ea.png")), pad=0.02).save(os.path.join(OUT, "ea.png"), optimize=True)
+    square(gog_square(os.path.join(SRC, "store-gog.jpg")), pad=0.02).save(os.path.join(OUT, "gog.png"), optimize=True)
     print("store icons written to", os.path.normpath(OUT))

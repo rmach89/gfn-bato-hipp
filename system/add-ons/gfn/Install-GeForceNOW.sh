@@ -47,7 +47,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Signin-Helper.sh gfn-settings.sh Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Signin-Helper.sh gfn-settings.sh Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -279,7 +279,8 @@ if [ "$OS" = hippos ]; then
             printf '%s\t%s\n' "$dest" "$src" >> "$HIPPOS_LIST"
             if sudo -n cp -f "$src" "$dest" 2>/dev/null; then placed=$((placed+1)); else echo "Could not place $dest"; fi
         done
-        mkdir -p "$ES/scripts/start" && cp -f "$FILES/gfn-hippos-logo.sh" "$HIPPOS_START" && chmod +x "$HIPPOS_START"
+        # a link to the add-on's own script (so an update of the add-on updates it too)
+        mkdir -p "$ES/scripts/start" && rm -f "$HIPPOS_START" && ln -s "$FILES/gfn-hippos-logo.sh" "$HIPPOS_START"
         echo "HippOS: carousel logo placed in $placed built-in theme(s) (with sudo); it's put back after HippOS updates when EmulationStation starts."
     else
         rm -f "$HIPPOS_START"
@@ -364,9 +365,15 @@ rm -rf "$FILES/theme-installed.txt" "$FILES/theme-backups"
 # NVIDIA's app itself: removed only when asked (GFN_REMOVE_APP=yes);
 # your NVIDIA sign-in goes with it
 if [ "${GFN_REMOVE_APP:-no}" = yes ] && command -v flatpak >/dev/null 2>&1; then
+    # where Setup-App.sh put it: Batocera's system installation, HippOS's user's own
     scope=--system; [ "$(id -u)" = 0 ] || scope=--user
-    flatpak uninstall $scope -y --noninteractive --delete-data com.nvidia.geforcenow && echo "Removed NVIDIA's GeForce NOW app."
-    flatpak uninstall $scope -y --noninteractive --unused >/dev/null 2>&1
+    fp() { flatpak "$@"; }
+    if [ -f /usr/share/hippos/version ]; then
+        scope=--user
+        [ "$(id -u)" = 0 ] && fp() { runuser -l hippos -c "$(printf '%q ' flatpak "$@")"; }
+    fi
+    fp uninstall $scope -y --noninteractive --delete-data com.nvidia.geforcenow && echo "Removed NVIDIA's GeForce NOW app."
+    fp uninstall $scope -y --noninteractive --unused >/dev/null 2>&1
     rm -f "$FILES/catalog-cache.json"
 else
     echo "Kept NVIDIA's GeForce NOW app (and your NVIDIA sign-in)."
@@ -386,7 +393,7 @@ rm -rf /userdata/system/.cache/menus
 
 # stop whatever put the shortcuts and art back at boot
 SVC=/userdata/system/services/gfn
-if [ -f "$SVC" ]; then
+if [ -e "$SVC" ] || [ -L "$SVC" ]; then
     for svc in batocera-services hippos-services; do
         command -v $svc >/dev/null 2>&1 && { $svc stop gfn >/dev/null 2>&1; $svc disable gfn >/dev/null 2>&1; }
     done
@@ -490,36 +497,41 @@ rm -rf /userdata/system/.cache/menus
 # the system area forgets changes at every reboot, so
 # gfn-service.sh links the theme art and F1 shortcuts there from
 # /userdata at every boot:
-#   - as a Batocera service (the way BUA's add-ons do it), when this Batocera
-#     has services; shown in System settings > Services
-#   - otherwise from one marked line in /userdata/system/custom.sh
+#   - as a service, the way Batocera and HippOS run them: a link named gfn in
+#     /userdata/system/services pointing at the add-on's gfn-service.sh
+#     (batocera-services and hippos-services both follow links, and an update
+#     of the add-on updates the service with it); shown in System settings >
+#     Services. Batocera starts it at every boot (S99userservices); on HippOS
+#     it puts the carousel logo back after a HippOS update.
+#   - on a Batocera too old for services, from one marked line in
+#     /userdata/system/custom.sh
 SVC_DIR=/userdata/system/services
 CUSTOM=/userdata/system/custom.sh
 if [ -e "$SVC_DIR/symlink_manager" ] || [ -f /userdata/roms/ports/bua.sh ]; then
     echo "Batocera Unofficial Add-ons (BUA) is installed."
 fi
 MODE=custom
-[ "$OS" = hippos ] && MODE=none
-if [ "$MODE" = none ]; then
-    : # HippOS: nothing of ours is in the system area, so nothing to put back at boot
-elif command -v batocera-services >/dev/null 2>&1; then
-    mkdir -p "$SVC_DIR" && cp -f "$FILES/gfn-service.sh" "$SVC_DIR/gfn" && chmod +x "$SVC_DIR/gfn" && MODE=service
+SERVICES=batocera-services
+[ "$OS" = hippos ] && SERVICES=hippos-services
+if command -v "$SERVICES" >/dev/null 2>&1; then
+    # the service is a link to the add-on's own script (a copy or older link goes)
+    chmod +x "$FILES/gfn-service.sh"
+    mkdir -p "$SVC_DIR" && rm -f "$SVC_DIR/gfn" && ln -s "$FILES/gfn-service.sh" "$SVC_DIR/gfn" && MODE=service
+elif [ "$OS" = hippos ]; then
+    MODE=none
 fi
 if [ "$MODE" = none ]; then
-    # a boot line or service from an earlier install isn't needed
-    if [ -f "$CUSTOM" ] && grep -q '# gfn-boot-restore' "$CUSTOM"; then
-        grep -v '# gfn-boot-restore' "$CUSTOM" > "$CUSTOM.tmp" && cat "$CUSTOM.tmp" > "$CUSTOM" && rm -f "$CUSTOM.tmp"
-    fi
+    # HippOS without its service command: the logo comes back from EmulationStation's start script
     rm -f "$SVC_DIR/gfn"
-    echo "HippOS: everything is in /userdata, so nothing needs putting back after a reboot or update."
+    echo "HippOS: the carousel logo is put back after HippOS updates when EmulationStation starts."
 elif [ "$MODE" = service ]; then
-    batocera-services enable gfn >/dev/null 2>&1 || echo "Note: couldn't switch on the gfn service; turn it on in System settings > Services."
-    batocera-services start gfn >/dev/null 2>&1 || bash "$SVC_DIR/gfn" start
+    "$SERVICES" enable gfn >/dev/null 2>&1 || echo "Note: couldn't switch on the gfn service; turn it on in System settings > Services."
+    "$SERVICES" start gfn >/dev/null 2>&1 || bash "$SVC_DIR/gfn" start
     # a boot line left by an earlier version isn't needed any more
     if [ -f "$CUSTOM" ] && grep -q '# gfn-boot-restore' "$CUSTOM"; then
         grep -v '# gfn-boot-restore' "$CUSTOM" > "$CUSTOM.tmp" && cat "$CUSTOM.tmp" > "$CUSTOM" && rm -f "$CUSTOM.tmp"
     fi
-    echo "Keeping the shortcuts and carousel art with the gfn service (System settings > Services)."
+    echo "The gfn service ($SVC_DIR/gfn -> $FILES/gfn-service.sh) keeps the shortcuts and carousel art (System settings > Services)."
 else
     LINE='[ "$1" = "stop" ] || bash /userdata/system/add-ons/gfn/gfn-service.sh start >/dev/null 2>&1 &  # gfn-boot-restore (GeForce NOW: links its F1 shortcuts and carousel art at boot)'
     if [ -f "$CUSTOM" ]; then

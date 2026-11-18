@@ -22,15 +22,31 @@ if ! command -v flatpak >/dev/null 2>&1; then
     say "Batocera has Flatpak on 64-bit PCs (x86_64). On HippOS, install the flatpak package first."
     exit 2
 fi
-# as root (Batocera) the app goes in the system installation, as the
-# HippOS user in their own one
+# where the app goes, the way each system keeps its Flatpak apps:
+#   Batocera (root): the system installation (/userdata/saves/flatpak)
+#   HippOS: its user's own installation (/userdata/.local/share/flatpak),
+#     like HippOS's own app installs; run as root, it's done as that user
+#     (runuser, as HippOS does), so the app lands in the same place
 SCOPE=--system
-[ "$(id -u)" = 0 ] || SCOPE=--user
+AS_USER=
+if [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ]; then
+    SCOPE=--user
+    [ "$(id -u)" = 0 ] && AS_USER="${GFN_HIPPOS_USER:-hippos}"
+elif [ "$(id -u)" != 0 ]; then
+    SCOPE=--user
+fi
+fp() {   # flatpak, as HippOS's user when that's needed
+    if [ -n "$AS_USER" ]; then
+        runuser -l "$AS_USER" -c "$(printf '%q ' flatpak "$@")"
+    else
+        flatpak "$@"
+    fi
+}
 
-installed() { flatpak info $SCOPE "$APP_ID" >/dev/null 2>&1 || flatpak info "$APP_ID" >/dev/null 2>&1; }
+installed() { fp info $SCOPE "$APP_ID" >/dev/null 2>&1 || fp info "$APP_ID" >/dev/null 2>&1; }
 
 if [ "$1" = "--check" ]; then
-    installed && { say "NVIDIA's GeForce NOW app is installed ($(flatpak info "$APP_ID" 2>/dev/null | sed -n 's/^ *Version: *//p' | head -n1))."; exit 0; }
+    installed && { say "NVIDIA's GeForce NOW app is installed ($(fp info "$APP_ID" 2>/dev/null | sed -n 's/^ *Version: *//p' | head -n1))."; exit 0; }
     say "NVIDIA's GeForce NOW app isn't installed yet."
     exit 1
 fi
@@ -49,31 +65,31 @@ if ! installed; then
 fi
 
 # the repositories: Flathub (for the runtime) and NVIDIA's (for the app)
-if ! flatpak remotes $SCOPE --columns=name 2>/dev/null | grep -qx flathub; then
+if ! fp remotes $SCOPE --columns=name 2>/dev/null | grep -qx flathub; then
     say "Adding Flathub (for the runtime NVIDIA's app runs on)..."
-    flatpak remote-add $SCOPE --if-not-exists flathub "$FLATHUB_REPO" || { say "Couldn't add Flathub (no internet?)."; exit 4; }
+    fp remote-add $SCOPE --if-not-exists flathub "$FLATHUB_REPO" || { say "Couldn't add Flathub (no internet?)."; exit 4; }
 fi
-if ! flatpak remotes $SCOPE --columns=name 2>/dev/null | grep -qx "$NV_REMOTE"; then
+if ! fp remotes $SCOPE --columns=name 2>/dev/null | grep -qx "$NV_REMOTE"; then
     say "Adding NVIDIA's GeForce NOW repository..."
-    flatpak remote-add $SCOPE --if-not-exists "$NV_REMOTE" "$NV_REPO" || { say "Couldn't add NVIDIA's repository (no internet?)."; exit 4; }
+    fp remote-add $SCOPE --if-not-exists "$NV_REMOTE" "$NV_REPO" || { say "Couldn't add NVIDIA's repository (no internet?)."; exit 4; }
 fi
 
 if installed; then
     say "Updating NVIDIA's GeForce NOW app..."
-    flatpak update $SCOPE -y --noninteractive "$APP_ID" || { say "The update didn't finish; the app you have still works."; exit 5; }
+    fp update $SCOPE -y --noninteractive "$APP_ID" || { say "The update didn't finish; the app you have still works."; exit 5; }
 else
     say "Downloading and installing NVIDIA's GeForce NOW app (about 2-3 GB the first time; this takes a while)..."
-    flatpak install $SCOPE -y --noninteractive "$NV_REMOTE" "$APP_ID" || { say "The install didn't finish (no internet, or not enough space). Run it again to carry on."; exit 5; }
+    fp install $SCOPE -y --noninteractive "$NV_REMOTE" "$APP_ID" || { say "The install didn't finish (no internet, or not enough space). Run it again to carry on."; exit 5; }
 fi
 
 # what the app may reach: controllers (udev, so they show up as soon as
 # they're plugged in) and, with "force_x11" (the default), X11 instead of
 # Wayland (NVIDIA's own fix for a window that doesn't open)
-flatpak override $SCOPE --filesystem=/run/udev:ro --device=all "$APP_ID" 2>/dev/null
+fp override $SCOPE --filesystem=/run/udev:ro --device=all "$APP_ID" 2>/dev/null
 if grep -qE '"force_x11": *false' "$FILES/config.json" 2>/dev/null; then
-    flatpak override $SCOPE --socket=wayland "$APP_ID" 2>/dev/null
+    fp override $SCOPE --socket=wayland "$APP_ID" 2>/dev/null
 else
-    flatpak override $SCOPE --nosocket=wayland --socket=x11 "$APP_ID" 2>/dev/null
+    fp override $SCOPE --nosocket=wayland --socket=x11 "$APP_ID" 2>/dev/null
 fi
 installed && { say "NVIDIA's GeForce NOW app is ready."; exit 0; }
 say "NVIDIA's GeForce NOW app didn't install; see the messages above."
