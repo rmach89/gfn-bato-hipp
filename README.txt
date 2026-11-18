@@ -44,7 +44,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
   - **Spine:** LaunchBox's spine scan when it has one, else a black spine with the game's name.
   - **GeForce NOW stays on top:** a cover or spine that comes with another banner across its top (an Xbox or PC band, say) gets that band replaced by the GeForce NOW header.
 - **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
-- **Sign-in window, no web browser**: when NVIDIA's app asks for its sign-in page, it opens fullscreen in the add-on's own sign-in window, with the controller and an on-screen keyboard (A types, X deletes, Y capitals, LB/RB symbols, Menu is Done; hold View + Menu to close it). It opens nothing but NVIDIA's sign-in pages (and the Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic and Steam sign-ins NVIDIA offers), hands the sign-in back to NVIDIA's app and closes itself. It runs on its own copy of the same engine as Xbox Cloud Gaming and Amazon Luna (Electron), which the installer gets from Electron's GitHub releases the same way they do (about 100 MB, checked against Electron's checksums); it doesn't need either add-on.
+- **Sign-in window, no web browser**: when NVIDIA's app asks for its sign-in page, it opens fullscreen in the add-on's own sign-in window, with the controller and an on-screen keyboard (A types, X deletes, Y capitals, LB/RB symbols, Menu is Done; hold View + Menu to close it). It opens nothing but NVIDIA's sign-in pages (and the Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic and Steam sign-ins NVIDIA offers), hands the sign-in back to NVIDIA's app and closes itself. It runs on the same engine as Xbox Cloud Gaming and Amazon Luna (Electron). **If Electron is already on the machine** (Xbox Cloud Gaming's, Luna's, or one installed on the system, on Batocera and HippOS alike), **that copy is used as it is**, whatever its version: nothing is downloaded, and it takes no extra space (the sign-in window's folder is hard links to the same files, with its own app, so the other add-on isn't touched and the window keeps working if that add-on updates or is removed). When both are there, the newer one is used. Only with no Electron on the machine does the installer get one from Electron's GitHub releases (about 100 MB, checked against Electron's checksums). It doesn't need either add-on.
 - **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
 
 ![Your games in the list](docs/images/2-game-list.jpg)
@@ -125,7 +125,7 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `force_x11` | run NVIDIA's app on X11 (NVIDIA's own fix for a window that doesn't open) |
 | `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
 | `app_args` | extra options for NVIDIA's app |
-| `sign_in_helper`, `sign_in_window`, `sign_in_engine_download`, `electron_version` | open NVIDIA's sign-in page in the sign-in window; get its engine (on); a fixed engine version (empty = the newest) |
+| `sign_in_helper`, `sign_in_window`, `sign_in_engine_download`, `electron_version` | open NVIDIA's sign-in page in the sign-in window; download its engine when no Electron is already here (on); the version to download (empty = the newest; an Electron already here is used whatever its version) |
 
 Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
 
