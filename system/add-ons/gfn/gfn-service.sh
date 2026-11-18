@@ -3,11 +3,14 @@
 # Applications shortcuts and carousel art in Batocera's system area.
 #
 # That area (/usr) forgets changes at every reboot, so this links the files
-# there from /userdata at every boot:
-#   - as a Batocera service (/userdata/system/services/gfn, the way BUA's
-#     add-ons do it), shown in System settings > Services, or
-#   - where Batocera has no services, from one marked line in
-#     /userdata/system/custom.sh.
+# there from /userdata at every boot. It runs as the gfn service:
+# /userdata/system/services/gfn is a link to this file (batocera-services
+# and Batocera's boot, S99userservices, follow links), shown in System
+# settings > Services; on a Batocera too old for services, from one marked
+# line in /userdata/system/custom.sh.
+# On HippOS (hippos-services, the same folder) everything else is in
+# /userdata already; "start" puts the carousel logo back in HippOS's
+# built-in theme after a HippOS update (gfn-hippos-logo.sh).
 #   gfn-service.sh start    link them (only ours; nothing else is touched)
 #   gfn-service.sh stop     remove our links (a theme's own picture comes back)
 #   gfn-service.sh status   show what's linked
@@ -42,6 +45,10 @@ say() { mkdir -p "$(dirname "$LOG")" 2>/dev/null; echo "$(date): $*" >> "$LOG"; 
 case "$1" in
     start)
         [ -d "$FILES" ] || exit 0
+        if [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ]; then
+            bash "$FILES/gfn-hippos-logo.sh"
+            exit 0
+        fi
         linked=0
         while IFS=$'\t' read -r link src; do
             [ -n "$link" ] || continue

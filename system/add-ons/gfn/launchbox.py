@@ -21,9 +21,11 @@ PLATFORMS = ("Windows", "Windows 3.X", "MS-DOS")
 # picture kinds we use, best first
 KINDS = {
     "box": ("Box - Front", "Box - Front - Reconstructed", "Fanart - Box - Front"),
+    "spine": ("Box - Spine",),
     "logo": ("Clear Logo",),
     "fanart": ("Fanart - Background", "Screenshot - Gameplay"),
 }
+FORMAT = 2   # the index's layout: an older one (no spines) is built again
 REGIONS = ("", "North America", "United States", "World", "Europe", "United Kingdom")
 EDITION = re.compile(r"\b(game of the year|goty|definitive|deluxe|complete|ultimate|gold|premium|enhanced|remastered|"
                      r"director s cut|anniversary|special|standard|digital|collector s|legendary|royal|launch)\b( edition)?|"
@@ -192,6 +194,8 @@ def load(files, cfg, log=print, want_titles=None):
             index = json.load(f)
     except Exception:
         index = {}
+    if index and index.get("format") != FORMAT:
+        index = {}                                       # built by an older version: build it again
     age = time.time() - index.get("at", 0) if index else 1e12
     fresh = age < days * 86400
     # a copy built for fewer games than are wanted now (a new game in your
@@ -215,7 +219,7 @@ def load(files, cfg, log=print, want_titles=None):
             for t in want_titles:
                 want.add(norm(t)); want.add(loose(t))
         built = build(zpath, want, log)
-        built.update(at=time.time(), filtered=bool(want), asked=sorted({norm(t) for t in (want_titles or [])}))
+        built.update(at=time.time(), format=FORMAT, filtered=bool(want), asked=sorted({norm(t) for t in (want_titles or [])}))
         fd, tmp = tempfile.mkstemp(dir=files, prefix=".tmp-")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(built, f)

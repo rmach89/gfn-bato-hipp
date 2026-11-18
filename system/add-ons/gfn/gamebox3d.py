@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 GREEN = (118, 185, 0)
 LIME = (150, 215, 40)
-VERSION = 6  # bump to redraw every box after a design change (2: wide key art shown whole; 3: store badge; 4: store logos; 5: bigger store badge; 6: Xbox logo)
+VERSION = 7  # bump to redraw every box after a design change (... 6: Xbox logo; 7: more store logos, spine scans, banners replaced by the header)
 
 
 def _font(size):
@@ -199,7 +199,8 @@ STORE_SCALE = 1.5   # the store badge's size, against the control badges'
 # stores with a logo badge (store-icons/<name>.png, white on see-through,
 # made by tools/make-store-icons.py); the others show their name
 STORE_ICONS = {"STEAM": "steam", "EPIC": "epic", "EPIC_GAMES_STORE": "epic", "UPLAY": "ubisoft", "UBISOFT": "ubisoft",
-               "UBISOFT_CONNECT": "ubisoft", "XBOX": "xbox", "MICROSOFT": "xbox", "MICROSOFT_STORE": "xbox"}
+               "UBISOFT_CONNECT": "ubisoft", "XBOX": "xbox", "MICROSOFT": "xbox", "MICROSOFT_STORE": "xbox",
+               "EA_APP": "ea", "ORIGIN": "ea", "EA": "ea", "BATTLENET": "battlenet", "BATTLE_NET": "battlenet", "GOG": "gog"}
 _icon_cache = {}
 
 
@@ -277,10 +278,15 @@ def flat(cover, features, width=480, store=None):
 
 
 def top_banner(img):
-    """True when a cover starts with a banner across its top: a strip at most a
-    sixth of its height, mostly one colour or smoothly shaded, ending in a
-    straight line across the whole width (the XBOX 360 band, the original
-    Xbox's, "Digital version"...)."""
+    """True when a cover starts with a banner across its top (see banner_height)."""
+    return banner_height(img) > 0
+
+
+def banner_height(img):
+    """How much of a cover's height (0 to 1) is a banner across its top: a
+    strip at most a sixth of its height, mostly one colour or smoothly shaded,
+    ending in a straight line across the whole width (the XBOX 360 band, the
+    original Xbox's, "PC DVD-ROM", "Digital version"...). 0 when there's none."""
     w, h = 120, 180
     im = img.convert("RGB").resize((w, h), Image.Resampling.BILINEAR)
     px = im.load()
@@ -308,13 +314,13 @@ def top_banner(img):
                 bins[k] = bins.get(k, 0) + 1
         top = max(bins.values()) if bins else 0
         if top >= 0.45 * w * max(1, y - 1):
-            return True
+            return y / h
         # or it's smooth: a flat colour or a gentle shade (the original Xbox's
         # brushed-metal band), with only its logo and lettering as detail
         smooth = sum(1 for yy in range(0, y - 1) for x in range(w - 1) if diff(px[x, yy], px[x + 1, yy]) < 24)
         if smooth >= 0.55 * (w - 1) * max(1, y - 1):
-            return True
-    return False
+            return y / h
+    return 0
 
 
 def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
@@ -333,10 +339,13 @@ def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
         d.line([(0, head - i), (W, head - i)], fill=tuple(int(c1 * (1 - a * 0.5) + c2 * a * 0.5) for c1, c2 in zip(d.im.getpixel((5, head - i))[:3], LIME)))
     d.rectangle([0, head, W, head + 5], fill=GREEN)
     d.line([(0, head), (W, head)], fill=(190, 240, 110), width=2)
-    # a cover taller than the box is trimmed evenly top and bottom; one with a
-    # banner across its top (an old retail cover's XBOX 360...) loses only its
-    # bottom instead, so the banner isn't cut in half
+    # a cover with a banner across its top (an XBOX 360 or PC DVD band) loses
+    # the banner: the GeForce NOW header above takes its place. Otherwise a
+    # cover taller than the box is trimmed evenly top and bottom.
     rgb = cover.convert("RGB")
+    band = banner_height(rgb) if rgb.width <= rgb.height * 0.9 else 0
+    if band:
+        rgb = rgb.crop((0, round(rgb.height * band) + 1, rgb.width, rgb.height))
     size = (W - 2 * edge, H - head - 5 - edge)
     if rgb.width > rgb.height * 0.9:
         # wide art (GeForce NOW's key art): the whole picture across the box,
@@ -350,15 +359,39 @@ def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
         art.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(14)))
         art.paste(wide, (0, y))
     else:
-        art = ImageOps.fit(rgb, size, Image.Resampling.LANCZOS,
-                           centering=(0.5, 0.0) if top_banner(rgb) else (0.5, 0.5))
+        art = ImageOps.fit(rgb, size, Image.Resampling.LANCZOS, centering=(0.5, 0.0) if band else (0.5, 0.5))
     face.paste(art, (edge, head + 5))
     _tile(face, rating, (edge, head + 5, edge + art.width, head + 5 + art.height))
     badges(face, features, (edge, head + 5, edge + art.width, head + 5 + art.height), store=store)
     return _round(face, 16)
 
 
-def _spine(title, logo, W=58, H=960):
+def _spine_from_scan(scan, logo, W=58, H=960):
+    """A spine scan (LaunchBox's "Box - Spine") as the spine, with the GeForce
+    NOW block over its top (whatever the scan has there, a platform logo or
+    band, is covered): black, the logo, and the green line, like the front."""
+    im = scan.convert("RGB")
+    if im.width > im.height:
+        im = im.rotate(-90, expand=True)                 # lettering reads top to bottom
+    sp = ImageOps.fit(im, (W, H), Image.Resampling.LANCZOS)
+    d = ImageDraw.Draw(sp)
+    top = round(H * 0.15)       # a spine scan's platform logo or band sits in about its top seventh
+    for y in range(top):
+        t = y / top
+        d.line([(0, y), (W, y)], fill=(int(30 - 24 * t), int(36 - 24 * t), int(30 - 24 * t)))
+    d.rectangle([0, top, W, top + 4], fill=GREEN)
+    d.line([(0, top), (W, top)], fill=(190, 240, 110), width=2)
+    lg = logo.copy(); lg.thumbnail((W - 20, W - 20), Image.Resampling.LANCZOS)
+    sp.paste(lg, ((W - lg.width) // 2, 24), lg)
+    return _round(sp, 10)
+
+
+def _spine(title, logo, W=58, H=960, scan=None):
+    if scan is not None:
+        try:
+            return _spine_from_scan(scan, logo, W, H)
+        except Exception:
+            pass                                         # a picture that won't read: the plain spine
     sp = Image.new("RGB", (W, H), (4, 4, 4))
     d = ImageDraw.Draw(sp)
     for x in range(W):                                   # rounded plastic: lighter in the middle
@@ -383,8 +416,9 @@ def _spine(title, logo, W=58, H=960):
     return _round(sp, 10)
 
 
-def make(cover, title, logo, out_w=500, rating=None, features=None, store=None):
+def make(cover, title, logo, out_w=500, rating=None, features=None, store=None, spine=None):
     """rating: (age, label) from Sync-GameList.py, e.g. (13, "ESRB T"); None = no tile.
+    spine: a spine scan to use as the spine (the GeForce NOW block stays on its top); None = the black spine with the name.
     features: what the game can be played with besides a controller ("mkb", "touch").
     store: the store the game plays from (GeForce NOW's name for it, e.g. "STEAM"), shown as a badge."""
     S = 2
@@ -397,7 +431,7 @@ def make(cover, title, logo, out_w=500, rating=None, features=None, store=None):
     ImageDraw.Draw(sh).polygon([(sx0 + 10 * S, 892 * S), (fx1, 866 * S), (fx1 - 6 * S, 880 * S), (sx0 + 20 * S, 906 * S)], fill=160)
     sh = sh.filter(ImageFilter.GaussianBlur(10 * S))
     canvas.paste((0, 0, 0, 255), (0, 0), sh)
-    canvas.alpha_composite(_warp(_spine(title, logo), spine_q, (CW, CH)))
+    canvas.alpha_composite(_warp(_spine(title, logo, scan=spine), spine_q, (CW, CH)))
     canvas.alpha_composite(_warp(_front(cover, logo, rating=rating, features=features, store=store), front_q, (CW, CH)))
     # a soft gloss across the cover, and light catching the case edges
     gloss = Image.new("L", (CW, CH), 0)

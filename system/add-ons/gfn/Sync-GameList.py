@@ -80,8 +80,11 @@ STORES = {"STEAM": "Steam", "EPIC": "Epic Games Store", "EPIC_GAMES_STORE": "Epi
 # when "all" lists a game sold on several stores, the one it starts from
 STORE_ORDER = ["STEAM", "EPIC", "EPIC_GAMES_STORE", "XBOX", "MICROSOFT", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP",
                "BATTLENET", "BATTLE_NET", "GOG"]
-OUR_PICTURE = re.compile(r"^(\d+)-(image|cover|fanart|marquee|box3d)\.(jpg|png|webp)(\.tmp(\.png|\.jpg)?)?$")
+OUR_PICTURE = re.compile(r"^(\d+)-(image|cover|fanart|marquee|spine|box3d)\.(jpg|png|webp)(\.tmp(\.png|\.jpg)?)?$")
 BOX_VERSION_FALLBACK = 1
+# which source comes first for each picture; when this changes, the pictures
+# already here are fetched again (2: NVIDIA, then Steam, then LaunchBox)
+PICTURE_ORDER = 2
 
 
 # ---------- small helpers ----------
@@ -482,31 +485,37 @@ def fetch_image(job):
 
 
 def picture_jobs(games, want3d, light):
-    """What to download for each game: its picture (NVIDIA's key art, else
-    LaunchBox's), the tall cover for the 3D box (LaunchBox's box scan, Steam's
-    tall picture, NVIDIA's box art), the logo (LaunchBox's clear logo) and the
-    background (NVIDIA's hero picture, else LaunchBox's fanart; not with every
-    game listed, to save space)."""
+    """What to download for each game, NVIDIA's pictures first, then Steam's,
+    then LaunchBox's (each list is tried in order; the first that works is kept):
+      picture (the list's thumbnail): NVIDIA's key art, then LaunchBox's
+      cover for the 3D box: NVIDIA's box art, then NVIDIA's key art, then
+        Steam's tall cover, then LaunchBox's box scan
+      spine for the 3D box: LaunchBox's spine scan (the only source of spines)
+      logo (marquee): NVIDIA's game logo, then LaunchBox's clear logo
+      background: NVIDIA's hero picture, then LaunchBox's fanart (not with
+        every game listed, to save space)"""
     free_mb = shutil.disk_usage(ROMS).free // (1024 * 1024)
     lbu = launchbox.image_url
     jobs = []
     for k, g in games.items():
         im = g["images"]
         lbi = (g.get("lb") or {}).get("images", {})
-        key = [u for u in (im.get("KEY_ART"), im.get("TV_BANNER"), lbu(lbi["fanart"]) if lbi.get("fanart") else "",
-                           im.get("GAME_BOX_ART"), lbu(lbi["box"]) if lbi.get("box") else "") if u]
+        nv = lambda *kinds: [im[x] for x in kinds if im.get(x)]
+        lb = lambda *kinds: [lbu(lbi[x]) for x in kinds if lbi.get(x)]
+        steam = [u.format(id=g["steam"]) for u in STEAM_ART] if g.get("steam") else []
+        key = nv("KEY_ART", "TV_BANNER", "GAME_BOX_ART") + lb("fanart", "box")
         if free_mb > 100 and key:
             jobs.append((key, os.path.join(IMAGES, f"{k}-image")))
-        if free_mb > 100 and lbi.get("logo"):
-            jobs.append(([lbu(lbi["logo"])], os.path.join(IMAGES, f"{k}-marquee")))
+        logo = nv("GAME_LOGO") + lb("logo")
+        if free_mb > 100 and logo:
+            jobs.append((logo, os.path.join(IMAGES, f"{k}-marquee")))
         if want3d and free_mb > 200:
-            tall = [lbu(lbi["box"])] if lbi.get("box") else []
-            tall += [u.format(id=g["steam"]) for u in STEAM_ART] if g.get("steam") else []
-            if im.get("GAME_BOX_ART"):
-                tall.append(im["GAME_BOX_ART"])
+            tall = nv("GAME_BOX_ART", "KEY_ART", "TV_BANNER") + steam + lb("box")
             if tall:
                 jobs.append((tall, os.path.join(IMAGES, f"{k}-cover")))
-        back = [u for u in (im.get("HERO_IMAGE"), lbu(lbi["fanart"]) if lbi.get("fanart") else "") if u]
+            if lbi.get("spine"):
+                jobs.append((lb("spine"), os.path.join(IMAGES, f"{k}-spine")))
+        back = nv("HERO_IMAGE") + lb("fanart")
         if not light and free_mb > 400 and back:
             jobs.append((back, os.path.join(IMAGES, f"{k}-fanart")))
     return jobs
@@ -565,8 +574,13 @@ def make_boxes(games, state):
         src = have(os.path.join(IMAGES, f"{k}-cover")) or have(os.path.join(IMAGES, f"{k}-image"))
         if not src:
             return k, ""
+        spine_src = have(os.path.join(IMAGES, f"{k}-spine"))
         try:
-            img = gamebox3d.make(open_picture(src), g["title"], logo, store=g.get("store"))
+            spine = open_picture(spine_src) if spine_src else None
+        except Exception:
+            spine = None
+        try:
+            img = gamebox3d.make(open_picture(src), g["title"], logo, store=g.get("store"), spine=spine)
             tmp = out + ".tmp.png"
             img.save(tmp, optimize=True)
             os.replace(tmp, out)
@@ -863,6 +877,14 @@ def main():
     open(CHANGED, "w").write(mode + "\n")
     reload_es()
 
+    if state.get("picture_order") != PICTURE_ORDER:
+        for f in os.listdir(IMAGES):
+            if re.match(r"^\d+-(image|cover|marquee|fanart|spine)\.", f):
+                try:
+                    os.remove(os.path.join(IMAGES, f))
+                except OSError:
+                    pass
+        state["picture_order"] = PICTURE_ORDER
     jobs = picture_jobs(games, want3d, light=(mode == "all"))
     if jobs:
         log(f"Getting the pictures ({len(jobs)})...")
