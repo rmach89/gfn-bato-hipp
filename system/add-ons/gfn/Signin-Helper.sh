@@ -6,6 +6,8 @@
 # controller and an on-screen keyboard). The sign-in comes back to the app
 # by itself once it's done.
 #   Signin-Helper.sh <pid of the app's launcher>
+#   Signin-Helper.sh --url <address>   the page NVIDIA's app asked to open,
+#                                      caught by Open-Link-Service.py
 # No web browser is used or installed. The address is also written to
 # /userdata/system/logs/gfn-signin-url.txt.
 PID="$1"
@@ -35,6 +37,11 @@ open_url() {
     say "NVIDIA's app asked to open its sign-in page; the sign-in window is off, so its address is only saved in $URL_FILE."
     return 1
 }
+
+if [ "$1" = "--url" ]; then
+    open_url "$2"
+    exit 0
+fi
 
 # only addresses written after the app started count (an old one would be stale)
 start_size=0
