@@ -182,6 +182,8 @@ except Exception:
 for k, v in n.items():
     if k not in c or k in ("version", "_help"):
         c[k] = v
+# settings this version replaced: force_x11 -> display (picked automatically)
+c.pop("force_x11", None)
 open(mine, "w").write(json.dumps(c, indent=2) + "\n")
 MERGE_EOF
         continue

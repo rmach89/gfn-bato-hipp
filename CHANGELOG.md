@@ -13,6 +13,8 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - 3D game boxes in GeForce NOW green, with a badge for the store each game plays from (Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos, the name for others). Art order: NVIDIA's first, then Steam's tall covers, then LaunchBox. LaunchBox spine scans are used when they exist; any other banner on a cover or spine top is replaced by the GeForce NOW header.
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
 - No web browser: NVIDIA's sign-in page opens in the add-on's own fullscreen sign-in window, with the controller and an on-screen keyboard, on the same engine as Xbox Cloud Gaming and Amazon Luna. An Electron already on the machine (theirs or the system's) is used as it is, with no download and no extra space; otherwise the installer downloads one.
+- NVIDIA's app runs on the newest Freedesktop runtime on Flathub (26.08 today, checked weekly) instead of the 24.08 it asks for, which is no longer updated.
+- Wayland: on Batocera's Wayland builds the app runs on Wayland (picked automatically; X11 elsewhere).
 - Installed from this repository with one line (`install.sh`); no zip files. Run it again to update.
 - A `gfn` service, linked from `/userdata/system/services` and enabled with `batocera-services` / `hippos-services`, keeps the shortcuts and carousel art in place.
 - HippOS: NVIDIA's app installed for the `hippos` user, like HippOS's own Flatpaks.

@@ -103,12 +103,39 @@ try:
         print(a)
 except Exception:
     pass' "$FILES/config.json" 2>/dev/null)
+# Flatpak's own options: the display (Wayland when the system runs it, as
+# Batocera's Wayland builds do; else X11) and the newest runtime
+FP=()
+disp="$(cfg display auto)"
+WL=""
+if [ "$disp" != x11 ]; then
+    if [ -n "$WAYLAND_DISPLAY" ]; then
+        WL="$WAYLAND_DISPLAY"
+    else
+        for d in "$XDG_RUNTIME_DIR" /run /var/run "/run/user/$(id -u)"; do
+            [ -n "$d" ] || continue
+            s_="$(ls "$d"/wayland-[0-9] 2>/dev/null | head -n1)"
+            if [ -S "$s_" ]; then export XDG_RUNTIME_DIR="$d" WAYLAND_DISPLAY="$(basename "$s_")"; WL="$WAYLAND_DISPLAY"; break; fi
+        done
+    fi
+fi
+if [ -n "$WL" ] || [ "$disp" = wayland ]; then
+    FP+=(--socket=wayland); echo "display: Wayland (${WL:-not found, asked for})"
+else
+    FP+=(--nosocket=wayland --socket=x11); echo "display: X11"
+fi
+if [ "$(cfg runtime latest)" != app ] && [ -s "$FILES/.runtime-branch" ]; then
+    rt="$(cat "$FILES/.runtime-branch")"
+    if flatpak info "org.freedesktop.Platform//$rt" >/dev/null 2>&1; then
+        FP+=("--runtime=org.freedesktop.Platform//$rt"); echo "runtime: org.freedesktop.Platform $rt"
+    fi
+fi
 if [ -n "$ROUTE" ]; then
     # straight into the game: the app's own direct-launch option (what its
     # desktop shortcuts use)
-    CMD=(flatpak run --command=/app/cef/GeForceNOW "$APP_ID" "--url-route=$ROUTE" "${ARGS[@]}")
+    CMD=(flatpak run "${FP[@]}" --command=/app/cef/GeForceNOW "$APP_ID" "--url-route=$ROUTE" "${ARGS[@]}")
 else
-    CMD=(flatpak run "$APP_ID" "${ARGS[@]}")
+    CMD=(flatpak run "${FP[@]}" "$APP_ID" "${ARGS[@]}")
 fi
 # Flatpak apps want a session bus; EmulationStation doesn't always have one
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null 2>&1; then
@@ -130,6 +157,9 @@ if [ -n "$TRIGGER" ]; then
     : > "$TRIGGER"
     setsid bash -c "sleep 5; rm -f '$TRIGGER'" < /dev/null > /dev/null 2>&1 &
 fi
+
+# the newest runtime, checked once a week in the background (used next time)
+[ "$(cfg runtime latest)" != app ] && setsid bash "$FILES/Setup-App.sh" --runtime --if-due < /dev/null >> /userdata/system/logs/gfn-runtime.log 2>&1 &
 
 # the game list, brought up to date in the background (your library: each
 # time; every game: every few days). EmulationStation reloads when it's done.

@@ -4,8 +4,12 @@
 #   Setup-App.sh            install it if it isn't here (quick when it is)
 #   Setup-App.sh --update   also update it (and the runtime it runs on)
 #   Setup-App.sh --check    only say whether it's installed (exit 0 = yes)
+#   Setup-App.sh --runtime [--if-due]  only bring the runtime up to the newest
 # It needs Flatpak (Batocera has it on 64-bit PCs) and Flathub, where the
-# runtime the app runs on (org.freedesktop.Platform 24.08) comes from. On
+# runtime comes from. NVIDIA's app asks for org.freedesktop.Platform 24.08
+# (no longer updated); with "runtime": "latest" (the default) the newest
+# branch on Flathub (26.08 today) is installed too, with its graphics
+# drivers, and the app is started on it (Launch-GeForceNOW.sh). On
 # Batocera, Flatpak keeps what it installs in /userdata/saves/flatpak, so it
 # survives reboots and Batocera updates. The first install downloads about
 # 2-3 GB.
@@ -45,13 +49,70 @@ fp() {   # flatpak, as HippOS's user when that's needed
 
 installed() { fp info $SCOPE "$APP_ID" >/dev/null 2>&1 || fp info "$APP_ID" >/dev/null 2>&1; }
 
+cfg() {   # a setting from config.json
+    python3 - "$FILES/config.json" "$1" "$2" <<'PY' 2>/dev/null || echo "$2"
+import json, sys
+try:
+    v = json.load(open(sys.argv[1])).get(sys.argv[2], sys.argv[3])
+except Exception:
+    v = sys.argv[3]
+print(str(v).lower() if isinstance(v, bool) else v)
+PY
+}
+
+# the newest runtime: which org.freedesktop.Platform branch the app runs on
+# ("runtime" in config.json: "latest", a branch such as "26.08", or "app" for
+# the one NVIDIA's app asks for). The branch in use is kept in .runtime-branch.
+RT_FILE="$FILES/.runtime-branch"
+PLATFORM=org.freedesktop.Platform
+latest_branch() {
+    fp remote-ls $SCOPE --runtime --columns=application,branch flathub 2>/dev/null |
+        awk -v p="$PLATFORM" '$1 == p && $2 ~ /^[0-9]+\.[0-9]+$/ {print $2}' | sort -V | tail -n1
+}
+ensure_runtime() {
+    local want b
+    want="$(cfg runtime latest)"
+    if [ "$want" = app ]; then rm -f "$RT_FILE"; return 0; fi
+    if [[ "$want" =~ ^[0-9]+\.[0-9]+$ ]]; then b="$want"; else b="$(latest_branch)"; fi
+    if [ -z "$b" ]; then
+        say "Couldn't see Flathub's runtimes (no internet?); the app keeps the runtime it has."
+        return 1
+    fi
+    if ! fp info $SCOPE "$PLATFORM//$b" >/dev/null 2>&1; then
+        say "Installing the newest runtime, $PLATFORM $b, with its graphics drivers (a few hundred MB)..."
+    fi
+    # the runtime, then its graphics drivers (Mesa); installing the runtime
+    # brings its own extras (codecs, openh264, languages) with it
+    fp install $SCOPE -y --noninteractive --or-update flathub "$PLATFORM//$b" >/dev/null 2>&1 ||
+        fp install $SCOPE -y --noninteractive flathub "$PLATFORM//$b" || true
+    for ext in "$PLATFORM.GL.default//$b" "$PLATFORM.GL.default//$b-extra" "$PLATFORM.codecs-extra//$b-extra"; do
+        fp install $SCOPE -y --noninteractive --or-update flathub "$ext" >/dev/null 2>&1 || true
+    done
+    if fp info $SCOPE "$PLATFORM//$b" >/dev/null 2>&1; then
+        echo "$b" > "$RT_FILE"
+        say "NVIDIA's app runs on runtime $PLATFORM $b."
+        return 0
+    fi
+    say "The runtime $PLATFORM $b didn't install; the app keeps the runtime it has."
+    return 1
+}
+
 if [ "$1" = "--check" ]; then
-    installed && { say "NVIDIA's GeForce NOW app is installed ($(fp info "$APP_ID" 2>/dev/null | sed -n 's/^ *Version: *//p' | head -n1))."; exit 0; }
+    rt=""; [ -s "$RT_FILE" ] && rt=", runtime $(cat "$RT_FILE")"
+    installed && { say "NVIDIA's GeForce NOW app is installed ($(fp info "$APP_ID" 2>/dev/null | sed -n 's/^ *Version: *//p' | head -n1)$rt)."; exit 0; }
     say "NVIDIA's GeForce NOW app isn't installed yet."
     exit 1
 fi
 
+if [ "$1" = "--runtime" ]; then
+    installed || exit 1
+    # --if-due: once a week (after the app closes), else every time asked
+    if [ "$2" = "--if-due" ] && [ -n "$(find "$RT_FILE" -mtime -7 2>/dev/null)" ]; then exit 0; fi
+    ensure_runtime; r=$?; [ -f "$RT_FILE" ] && touch "$RT_FILE"; exit $r
+fi
+
 if installed && [ "$1" != "--update" ]; then
+    [ -f "$RT_FILE" ] || [ "$(cfg runtime latest)" = app ] || ensure_runtime
     exit 0
 fi
 
@@ -83,14 +144,11 @@ else
 fi
 
 # what the app may reach: controllers (udev, so they show up as soon as
-# they're plugged in) and, with "force_x11" (the default), X11 instead of
-# Wayland (NVIDIA's own fix for a window that doesn't open)
-fp override $SCOPE --filesystem=/run/udev:ro --device=all "$APP_ID" 2>/dev/null
-if grep -qE '"force_x11": *false' "$FILES/config.json" 2>/dev/null; then
-    fp override $SCOPE --socket=wayland "$APP_ID" 2>/dev/null
-else
-    fp override $SCOPE --nosocket=wayland --socket=x11 "$APP_ID" 2>/dev/null
-fi
+# they're plugged in), and both Wayland and X11 (Launch-GeForceNOW.sh picks
+# the one the system is running: Batocera's Wayland builds need Wayland)
+fp override $SCOPE --filesystem=/run/udev:ro --device=all --socket=wayland --socket=x11 "$APP_ID" 2>/dev/null
+
+ensure_runtime
 installed && { say "NVIDIA's GeForce NOW app is ready."; exit 0; }
 say "NVIDIA's GeForce NOW app didn't install; see the messages above."
 exit 5
