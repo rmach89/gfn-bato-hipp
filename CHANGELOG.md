@@ -14,6 +14,7 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
 - No web browser is used or installed.
 - NVIDIA's app runs on the newest Freedesktop runtime on Flathub (26.08 today, checked weekly) instead of the 24.08 it asks for, which is no longer updated.
+- Sign-in: NVIDIA's app asks the desktop's "open this link" service for its sign-in page, which Batocera doesn't run; the add-on stands in for it while the app is open and catches the page's address (saved in `gfn-signin-url.txt`; the sign-in window opens it on the signin-window branch).
 - Wayland: on Batocera's Wayland builds the app runs on Wayland (picked automatically; X11 elsewhere).
 - Installed from this repository with one line (`install.sh`); no zip files. Run it again to update.
 - A `gfn` service, linked from `/userdata/system/services` and enabled with `batocera-services` / `hippos-services`, keeps the shortcuts and carousel art in place.
