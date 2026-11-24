@@ -55,6 +55,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 ## What you need
 
 - **Batocera on a 64-bit PC or Steam Deck (x86_64)**, or HippOS with Flatpak. NVIDIA's Linux app is made for 64-bit PCs only: **ARM boards (Raspberry Pi, RK3588...) can't run it.**
+- **On Batocera, the Wayland build (x86-64-v3).** That's where NVIDIA's app has been tested working; the add-on sees Wayland and starts the app on it.
 - **Graphics that decode H.264/H.265 video in hardware**: roughly a GeForce GTX 10-series or newer, or a recent AMD or Intel GPU (NVIDIA recommends driver 580+ on NVIDIA cards, Mesa 24.2.8+ on AMD/Intel).
 - **About 4 GB free** in `/userdata`: NVIDIA's app and the runtime it needs take 2–3 GB.
 - **An NVIDIA account** with a GeForce NOW membership (free or paid), and the games on a linked store.
@@ -121,7 +122,8 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `game_list_refresh_days` | how often `all` is fetched again (3) |
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
-| `force_x11` | run NVIDIA's app on X11 (NVIDIA's own fix for a window that doesn't open) |
+| `display` | `auto` (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), `wayland` or `x11` |
+| `runtime` | `latest`: NVIDIA's app runs on the newest `org.freedesktop.Platform` on Flathub (26.08 today), installed with its graphics drivers and checked weekly; a branch such as `26.08`; or `app` for the one NVIDIA's app asks for (24.08, no longer updated) |
 | `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
 | `app_args` | extra options for NVIDIA's app |
 | `sign_in_helper` | note in `gfn.log` when NVIDIA's app asks for a web browser to sign in |

@@ -1,5 +1,5 @@
 {
-  "_help": "Settings for the GeForce NOW add-on. Edit, save, and the next launch uses them (or use F1 > Applications > GeForce NOW Settings). game_list: 'library' (the games in your GeForce NOW library), 'all' (every GeForce NOW game: thousands, slow) or 'off'. game_list_3d: 3D game boxes. game_list_stores: only these stores in 'all', e.g. [\"STEAM\", \"EPIC\"] (empty = every store). exit_combo / exit_hold_seconds: hold View + Menu to close the app. force_x11: run NVIDIA's app on X11 (its own fix for a window that doesn't open). no_sandbox: 'auto' adds --no-sandbox when running as root (Batocera), true / false to force it. app_args: extra options for NVIDIA's app. sign_in_helper: note in gfn.log when NVIDIA's app asks for a web browser to sign in (none is used or installed). launchbox: box art, logos, release dates and ratings from the LaunchBox Games Database (downloaded every launchbox_refresh_days days).",
+  "_help": "Settings for the GeForce NOW add-on. Edit, save, and the next launch uses them (or use F1 > Applications > GeForce NOW Settings). game_list: 'library' (the games in your GeForce NOW library), 'all' (every GeForce NOW game: thousands, slow) or 'off'. game_list_3d: 3D game boxes. game_list_stores: only these stores in 'all', e.g. [\"STEAM\", \"EPIC\"] (empty = every store). exit_combo / exit_hold_seconds: hold View + Menu to close the app. display: 'auto' (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), 'wayland' or 'x11'. runtime: 'latest' (NVIDIA's app runs on the newest org.freedesktop.Platform on Flathub, checked weekly), a branch such as '26.08', or 'app' (the one NVIDIA's app asks for, 24.08). no_sandbox: 'auto' adds --no-sandbox when running as root (Batocera), true / false to force it. app_args: extra options for NVIDIA's app. sign_in_helper: note in gfn.log when NVIDIA's app asks for a web browser to sign in (none is used or installed). launchbox: box art, logos, release dates and ratings from the LaunchBox Games Database (downloaded every launchbox_refresh_days days).",
   "version": "1.0.0",
   "game_list": "library",
   "game_list_3d": true,
@@ -11,7 +11,8 @@
   "launchbox_refresh_days": 14,
   "exit_combo": true,
   "exit_hold_seconds": 2,
-  "force_x11": true,
+  "display": "auto",
+  "runtime": "latest",
   "no_sandbox": "auto",
   "app_args": [],
   "sign_in_helper": true,
