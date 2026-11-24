@@ -61,7 +61,7 @@ while true; do
     elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="its engine isn't here and downloading is off"
     elif [ -x /userdata/system/add-ons/xcloud/runtime/electron ] || [ -x /userdata/system/add-ons/luna/runtime/electron ] || command -v electron >/dev/null 2>&1; then eng="uses the Electron already here the next time it's needed (nothing to download)"
     else eng="gets its engine the next time it's needed, about 100 MB"; fi
-    case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; *) gls="off (just GeForce NOW itself)" ;; esac
+    case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
     cat <<MENU
  ===================================================================
@@ -86,10 +86,12 @@ MENU
         1)
             echo
             echo "   l  Your GeForce NOW library (the games on the stores you've linked in the app)"
+            echo "   f  Free-to-play games (no store account with the game needed)"
+            echo "   b  Both: your library plus the free-to-play games"
             echo "   a  Every GeForce NOW game (thousands: takes a long time and a lot of space)"
             echo "   o  Off (just GeForce NOW itself)"
             read -r -p "   Game list: " g
-            case "$g" in l|L) v=library ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
+            case "$g" in l|L) v=library ;; f|F) v=free ;; b|B) v=library_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
             set_value game_list "\"$v\""
             update_list "$v"
             ;;

@@ -8,7 +8,7 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 
 - Installs NVIDIA's app (`com.nvidia.geforcenow`) from NVIDIA's own Flatpak repository, with the runtime from Flathub, and keeps it up to date from Settings.
 - GeForce NOW in the carousel, with the NVIDIA GeForce NOW logo and a background, in every theme that has system logos (and HippOS's built-in theme).
-- Your games in EmulationStation's list: your GeForce NOW library (read from the app's saved pages), every GeForce NOW game (NVIDIA's catalog), or off. Each game opens NVIDIA's app straight into it.
+- Your games in EmulationStation's list: your GeForce NOW library (read from the app's saved pages), the free-to-play games (NVIDIA's "Free To Play" genre), your library plus the free-to-play games, every GeForce NOW game (NVIDIA's catalog), or off. Each game opens NVIDIA's app straight into it.
 - Box art, clear logos, release dates, ratings, players and kid-friendly flags from the LaunchBox Games Database.
 - 3D game boxes in GeForce NOW green, with a badge for the store each game plays from (Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos, the name for others). Art order: NVIDIA's first, then Steam's tall covers, then LaunchBox. LaunchBox spine scans are used when they exist; any other banner on a cover or spine top is replaced by the GeForce NOW header.
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
