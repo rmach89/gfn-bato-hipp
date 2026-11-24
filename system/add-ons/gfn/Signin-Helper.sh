@@ -5,6 +5,8 @@
 # it asked, with the page's address, so a first real run shows how NVIDIA's
 # app signs in here.
 #   Signin-Helper.sh <pid of the app's launcher>
+#   Signin-Helper.sh --url <address>   the page NVIDIA's app asked to open,
+#                                      caught by Open-Link-Service.py
 # The address is written to /userdata/system/logs/gfn-signin-url.txt.
 PID="$1"
 APP_ID=com.nvidia.geforcenow
@@ -24,6 +26,11 @@ open_url() {
     say "NVIDIA's app asked to open its sign-in page: $URL_FILE has its address (no web browser is used)."
     return 1
 }
+
+if [ "$1" = "--url" ]; then
+    open_url "$2"
+    exit 0
+fi
 
 # only addresses written after the app started count (an old one would be stale)
 start_size=0

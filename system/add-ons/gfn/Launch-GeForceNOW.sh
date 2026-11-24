@@ -10,7 +10,7 @@ FILES=/userdata/system/add-ons/gfn
 APP_ID=com.nvidia.geforcenow
 LOGDIR=/userdata/system/logs
 mkdir -p "$LOGDIR"
-exec > "$LOGDIR/gfn.log" 2>&1
+: > "$LOGDIR/gfn.log"; exec >> "$LOGDIR/gfn.log" 2>&1   # appended to, so the helpers' lines aren't overwritten
 echo "$(date): launching GeForce NOW${1:+ ($1${2:+ $(basename "$2")})}"
 OS=batocera
 [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ] && OS=hippos
@@ -137,18 +137,30 @@ if [ -n "$ROUTE" ]; then
 else
     CMD=(flatpak run "${FP[@]}" "$APP_ID" "${ARGS[@]}")
 fi
-# Flatpak apps want a session bus; EmulationStation doesn't always have one
-if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null 2>&1; then
-    CMD=(dbus-run-session -- "${CMD[@]}")
+# Flatpak apps want a session bus; EmulationStation doesn't always have one.
+# Our own, for as long as the app is open, so the open-link service below
+# shares it with the app.
+OWN_BUS=""
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+    if command -v dbus-daemon >/dev/null 2>&1 && bus="$(dbus-daemon --session --fork --print-address=1 --print-pid=1 2>/dev/null)"; then
+        export DBUS_SESSION_BUS_ADDRESS="$(echo "$bus" | sed -n 1p)"
+        OWN_BUS="$(echo "$bus" | sed -n 2p)"
+    elif command -v dbus-run-session >/dev/null 2>&1; then
+        CMD=(dbus-run-session -- "${CMD[@]}")
+    fi
 fi
 export DISPLAY="${DISPLAY:-:0}"
 echo "running: ${CMD[*]}"
 setsid "${CMD[@]}" &
 APP=$!
+# NVIDIA's sign-in page: the app asks the desktop's "open this link" service
+# for it, which Batocera doesn't run; this catches it (Open-Link-Service.py)
+[ -n "$DBUS_SESSION_BUS_ADDRESS" ] && setsid python3 "$FILES/Open-Link-Service.py" "$APP" < /dev/null > /dev/null 2>&1 &
 setsid python3 "$FILES/Exit-Watcher.py" "$APP" < /dev/null > /dev/null 2>&1 &
 [ "$(cfg sign_in_helper true)" != false ] && setsid bash "$FILES/Signin-Helper.sh" "$APP" < /dev/null > /dev/null 2>&1 &
 wait "$APP"
 echo "$(date): GeForce NOW closed (code $?)"
+[ -n "$OWN_BUS" ] && kill "$OWN_BUS" 2>/dev/null
 [ -n "$HOTKEYS" ] && hippos-hotkeys --default-context >/dev/null 2>&1
 
 if [ -n "$TRIGGER" ]; then
