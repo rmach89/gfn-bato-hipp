@@ -35,6 +35,8 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 - **NVIDIA's official app**, installed and kept up to date from NVIDIA's own Flatpak repository. On Batocera, Flatpak keeps it in `/userdata/saves/flatpak`, so it survives reboots and Batocera updates.
 - **Your games in EmulationStation's list** (Settings → Game list):
   - **Your GeForce NOW library** (the default): the games you own on the stores you've linked in the app (Steam, Epic, Ubisoft, Xbox...). They're read from the pages NVIDIA's app saves, so open the app once and visit your Library.
+  - **Free-to-play games**: every game NVIDIA marks Free To Play (Fortnite-style games you don't have to buy; you still sign in to the game's store or account when it asks).
+  - **Your library plus the free-to-play games**: both together.
   - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
   - **Off**: just GeForce NOW itself.
   - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
@@ -116,10 +118,10 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 
 | Setting | What it does |
 |---|---|
-| `game_list` | `library` (default), `all` or `off` |
+| `game_list` | `library` (default), `free` (free-to-play games), `library_free` (your library plus the free-to-play games), `all` or `off` |
 | `game_list_3d` | 3D game boxes (`true` by default) |
-| `game_list_stores` | with `all`: only these stores, e.g. `["STEAM", "EPIC"]` |
-| `game_list_refresh_days` | how often `all` is fetched again (3) |
+| `game_list_stores` | with `all` or `free`: only these stores, e.g. `["STEAM", "EPIC"]` |
+| `game_list_refresh_days` | how often NVIDIA's catalog is fetched again for `all` and the free-to-play games (3) |
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
 | `display` | `auto` (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), `wayland` or `x11` |

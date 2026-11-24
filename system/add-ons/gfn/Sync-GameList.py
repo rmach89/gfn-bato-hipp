@@ -7,6 +7,9 @@ into that game in NVIDIA's GeForce NOW app.
                              saved pages, so open the app once and visit your
                              Library first
   Sync-GameList.py all       every game on GeForce NOW (thousands: slow, big)
+  Sync-GameList.py free      every free-to-play game on GeForce NOW (no store
+                             account with the game needed)
+  Sync-GameList.py library_free  your library plus every free-to-play game
   Sync-GameList.py off       back to the single "GeForce NOW" entry
   Sync-GameList.py          whatever config.json's "game_list" says
   Sync-GameList.py --if-due  the same, but only when the list is older than
@@ -395,6 +398,43 @@ def all_games(c):
         if g["title"]:
             out[g["cms"]] = g
     return out
+
+
+# ---------- free-to-play: NVIDIA's "Free To Play" genre ----------
+def is_free_text(text):
+    return any(re.sub(r"[^a-z]", "", part.lower()) == "freetoplay" for part in re.split(r"[,;/|]", str(text or "")))
+
+
+def title_key(t):
+    return re.sub(r"[^a-z0-9]", "", str(t or "").lower())
+
+
+def free_from_public_list(c):
+    """cmsIds and titles NVIDIA's plain list of supported games marks "Free To Play"
+    (a second opinion, in case the catalog leaves the genre out)."""
+    ids, titles = set(), set()
+    try:
+        language = str(c.get("catalog_language") or "en_US")
+        data = json.loads(get(PUBLIC_LIST.format(locale=language.replace("_", "-")), timeout=60))
+        for g in data if isinstance(data, list) else []:
+            if is_free_text(text_of(g.get("genres"))):
+                ids.add(str(g.get("id") or ""))
+                titles.add(title_key(g.get("title")))
+    except Exception as e:
+        log(f"  NVIDIA's list of supported games couldn't be read ({e}); using the catalog's genres only")
+    return ids, titles
+
+
+def free_games(c):
+    """{cmsId: game}: every free-to-play game on GeForce NOW."""
+    games = all_games(c)
+    ids, titles = free_from_public_list(c)
+    free = {k: g for k, g in games.items()
+            if is_free_text(g.get("genre")) or k in ids or (g.get("title") and title_key(g["title"]) in titles)}
+    for g in free.values():   # say so in the list's genre, first
+        if not is_free_text(g.get("genre")):
+            g["genre"] = "Free To Play" + (", " + g["genre"] if g.get("genre") else "")
+    return free
 
 
 def add_launchbox(games, c):
@@ -826,8 +866,8 @@ def turn_off(state):
 def main():
     args = sys.argv[1:]
     c = cfg()
-    mode = next((a for a in args if a in ("library", "all", "off")), None) or str(c.get("game_list", "library"))
-    if mode not in ("library", "all", "off"):
+    mode = next((a for a in args if a in ("library", "all", "free", "library_free", "off")), None) or str(c.get("game_list", "library"))
+    if mode not in ("library", "all", "free", "library_free", "off"):
         mode = "library"
     state = read_json(STATE, {})
     state.setdefault("games", {})
@@ -836,7 +876,7 @@ def main():
         days = float(c.get("game_list_refresh_days", 3) or 3)
         # your library: each time the app closes (it's read from the app's own
         # pages, so it's quick); every game: every few days
-        due = state.get("mode") != mode or mode == "library" or time.time() - state.get("synced", 0) > days * 86400
+        due = state.get("mode") != mode or mode in ("library", "library_free") or time.time() - state.get("synced", 0) > days * 86400
         if not due:
             return 0
     if mode == "off":
@@ -845,7 +885,7 @@ def main():
         return 0
 
     want3d = c.get("game_list_3d", True) is not False
-    if mode == "library":
+    if mode in ("library", "library_free"):
         games, read, found = library_games()
         if not found:
             log("Your GeForce NOW library: the app hasn't saved any pages yet. Open GeForce NOW, sign in and go to "
@@ -854,9 +894,19 @@ def main():
             log(f"Your GeForce NOW library: no games found in the app's saved pages ({read} looked at). In the app, "
                 "link your stores (Settings > Connections) and open your Library once, then update the list again.")
         enrich(games, c)
-        if not games and state.get("mode") == "library" and state.get("count"):
+        if mode == "library_free":
+            free = free_games(c)
+            log(f"{len(games)} in your library, plus {len([k for k in free if k not in games])} free-to-play games.")
+            for k, g in free.items():
+                games.setdefault(k, g)
+        if not games and state.get("mode") == mode and state.get("count"):
             log("  keeping the games already listed")
             return 0
+    elif mode == "free":
+        log("Reading NVIDIA's game catalog for the free-to-play games...")
+        games = free_games(c)
+        if not games:
+            raise RuntimeError("no free-to-play games found in NVIDIA's catalog")
     else:
         log("Reading NVIDIA's game catalog (every GeForce NOW game; this takes a while)...")
         games = all_games(c)
