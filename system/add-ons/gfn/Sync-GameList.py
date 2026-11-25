@@ -72,6 +72,11 @@ APP_STATE_DIRS = [p for p in os.environ.get("GFN_APP_STATE_DIRS", "").split(":")
 ]
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
+# the add-on's Settings, second in the list ("settings_in_list" in config.json).
+# Its file starts with "_" so Launch Single Game doesn't count it as a game.
+SETTINGS_FILE = "_GeForce NOW Settings.gfn"
+SETTINGS_PATH = "./" + SETTINGS_FILE
+SETTINGS_NAME = " GeForce NOW Settings"   # sorts right after " GeForce NOW"
 UA = "gfn-batocera-gamelist/1.0"
 KEEP_TAGS = ("playcount", "lastplayed", "gametime", "favorite", "hidden", "kidgame")
 # the stores GeForce NOW names, as shown in the list
@@ -676,7 +681,48 @@ def pin_first(g):
         n.text = " " + (n.text or "GeForce NOW").strip()
 
 
+def place_settings(root):
+    """GeForce NOW Settings as the second entry, or gone, as config.json says."""
+    on = cfg().get("settings_in_list", True) is not False
+    for g in list(root.findall("game")):
+        if (g.findtext("path") or "") == SETTINGS_PATH:
+            root.remove(g)
+    f = os.path.join(ROMS, SETTINGS_FILE)
+    if not on:
+        for p in (f, os.path.join(IMAGES, "gfn-settings.png")):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        return
+    try:
+        if not os.path.exists(f):
+            write_atomic(f, json.dumps({"open": "settings"}) + "\n")
+        icon = os.path.join(IMAGES, "gfn-settings.png")
+        if not os.path.exists(icon):
+            os.makedirs(IMAGES, exist_ok=True)
+            shutil.copyfile(os.path.join(FILES, "gfn-settings-icon.png"), icon)
+    except OSError:
+        return
+    g = ET.Element("game")
+    sub(g, "path", SETTINGS_PATH)
+    sub(g, "name", SETTINGS_NAME)
+    sub(g, "sortname", SETTINGS_NAME)
+    sub(g, "desc", "The add-on's settings: which games are listed here, 3D boxes, closing the app "
+        "with View + Menu, updating NVIDIA's app. Stream quality is set in NVIDIA's app.\n\n"
+        "To hide this entry: GeForce NOW Settings > Show Settings in the game list.")
+    sub(g, "image", "./images/gfn-settings.png")
+    sub(g, "thumbnail", "./images/gfn-settings.png")
+    sub(g, "developer", "GeForce NOW add-on")
+    sub(g, "genre", "Settings")
+    # right after GeForce NOW itself
+    games = root.findall("game")
+    at = next((i + 1 for i, x in enumerate(games) if (x.findtext("path") or "") == DASHBOARD), 0)
+    root.insert(at, g)
+
+
 def write_gamelist(root):
+    place_settings(root)
     if hasattr(ET, "indent"):
         ET.indent(root, "  ")
     write_atomic(GAMELIST, '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n")
@@ -844,12 +890,12 @@ def turn_off(state):
     remove_ours(state)
     root = load_gamelist()
     for g in list(root.findall("game")):
-        if (g.findtext("path") or "") != DASHBOARD:
+        if (g.findtext("path") or "") not in (DASHBOARD, SETTINGS_PATH):
             root.remove(g)
         else:
             pin_first(g)
     for f in os.listdir(ROMS):
-        if f.lower().endswith(".gfn") and "./" + f != DASHBOARD:
+        if f.lower().endswith(".gfn") and "./" + f not in (DASHBOARD, SETTINGS_PATH):
             try:
                 os.remove(os.path.join(ROMS, f))
             except OSError:
@@ -872,6 +918,12 @@ def main():
     state = read_json(STATE, {})
     state.setdefault("games", {})
     os.makedirs(IMAGES, exist_ok=True)
+    if "--settings-entry" in args:
+        # just the Settings entry (shown or hidden), the rest as it is
+        write_gamelist(load_gamelist())
+        open(CHANGED, "w").write("settings\n")
+        reload_es()
+        return 0
     if "--if-due" in args:
         days = float(c.get("game_list_refresh_days", 3) or 3)
         # your library: each time the app closes (it's read from the app's own

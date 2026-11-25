@@ -4,15 +4,22 @@
 # (resolution, frame rate...) is set in NVIDIA's app, in its Settings.
 #   gfn-settings.sh             the menu (in this terminal)
 #   gfn-settings.sh --window    open it in a terminal window (the F1 shortcut)
+#   gfn-settings.sh --fullscreen   the whole screen (GeForce NOW Settings in
+#                                  EmulationStation's GeForce NOW list)
 FILES=/userdata/system/add-ons/gfn
 CONFIG="$FILES/config.json"
 TITLE="GeForce NOW Settings"
 
-if [ "$1" = "--window" ]; then
+if [ "$1" = "--window" ] || [ "$1" = "--fullscreen" ]; then
+    export DISPLAY="${DISPLAY:-:0}"
     for t in xterm lxterminal xfce4-terminal; do
         command -v $t >/dev/null 2>&1 || continue
         case $t in
-            xterm) exec xterm -T "$TITLE" -geometry 100x32 -fa Monospace -fs 13 -e bash "$0" ;;
+            xterm)
+                if [ "$1" = "--fullscreen" ]; then
+                    exec xterm -T "$TITLE" -fullscreen -bg black -fg white -fa Monospace -fs 20 -e bash "$0"
+                fi
+                exec xterm -T "$TITLE" -geometry 100x32 -fa Monospace -fs 13 -e bash "$0" ;;
             lxterminal) exec lxterminal --title="$TITLE" -e bash "$0" ;;
             xfce4-terminal) exec xfce4-terminal --title="$TITLE" -x bash "$0" ;;
         esac
@@ -56,7 +63,7 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"
     case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
     cat <<MENU
@@ -71,6 +78,7 @@ while true; do
    4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
    5  Update NVIDIA's GeForce NOW app
    6  Show the last launch's log
+   7  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -97,6 +105,10 @@ MENU
         4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
         5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
         6) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        7)
+            if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
+            python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
+            ;;
         q|Q) exit 0 ;;
     esac
 done

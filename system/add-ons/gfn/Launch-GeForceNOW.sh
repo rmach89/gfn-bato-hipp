@@ -26,6 +26,13 @@ print(json.dumps(v) if isinstance(v, (list, dict)) else (str(v).lower() if isins
 PY
 }
 
+# GeForce NOW Settings from EmulationStation's list: the settings, fullscreen,
+# not NVIDIA's app
+if [ "$1" = "--from-es" ] && [ -f "$2" ] && grep -q '"open": *"settings"' "$2" 2>/dev/null; then
+    echo "opening GeForce NOW Settings"
+    exec bash "$FILES/gfn-settings.sh" --fullscreen
+fi
+
 # a game from EmulationStation's list: what the app needs to start it
 ROUTE=""
 if [ "$1" = "--from-es" ] && [ -f "$2" ]; then

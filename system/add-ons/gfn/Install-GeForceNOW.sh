@@ -149,6 +149,8 @@ GAMELIST_EOF
 fi
 # the entry's picture (screenshot/thumbnail): the cloud icon, square, fits the tile
 cp -f "$FILES/gfn-icon.png" "$ROMS/images/gfn.png"
+# GeForce NOW Settings, second in the list (unless turned off in Settings)
+GFN_ES_RELOAD=http://127.0.0.1:1/none python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1 || true
 
 # launch-single-game allow-list (only when it was chosen)
 if [ "$SINGLE" != yes ]; then
@@ -337,7 +339,7 @@ if [ -f "$FILES/gamelist-state.json" ] && [ -f "$FILES/Sync-GameList.py" ]; then
     python3 "$FILES/Sync-GameList.py" off >/dev/null 2>&1 && echo "Removed the games from Batocera's list."
 fi
 rm -f "$ES/es_systems_gfn.cfg"
-rm -f "$ROMS/GeForce NOW.gfn" "$ROMS/gamelist.xml" "$ROMS/images/gfn.png" "$FILES/gamelist-state.json"
+rm -f "$ROMS/GeForce NOW.gfn" "$ROMS/_GeForce NOW Settings.gfn" "$ROMS/gamelist.xml" "$ROMS/images/gfn.png" "$ROMS/images/gfn-settings.png" "$FILES/gamelist-state.json"
 rmdir "$ROMS/images" "$ROMS" 2>/dev/null
 
 # take gfn off the allow-list, only if the installer put it there

@@ -124,6 +124,7 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `game_list_refresh_days` | how often NVIDIA's catalog is fetched again for `all` and the free-to-play games (3) |
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
+| `settings_in_list` | GeForce NOW Settings as the second entry in EmulationStation's GeForce NOW list, under GeForce NOW itself (`true`) or not (`false`); also in GeForce NOW Settings |
 | `display` | `auto` (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), `wayland` or `x11` |
 | `runtime` | `latest`: NVIDIA's app runs on the newest `org.freedesktop.Platform` on Flathub (26.08 today), installed with its graphics drivers and checked weekly; a branch such as `26.08`; or `app` for the one NVIDIA's app asks for (24.08, no longer updated) |
 | `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
