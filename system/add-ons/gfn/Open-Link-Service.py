@@ -12,7 +12,12 @@ just spins. Two ways in, both watched here while the app is open:
   OpenURI) on the session bus, which Flatpak apps may ask instead: played
   here when no other such service runs.
 
-Each address is handed to Signin-Helper.sh --url (which opens the GeForce NOW
+- the app's own output in gfn.log: when its xdg-open finds no browser, it
+  prints "no method available for opening '<address>'" there. This is what
+  NVIDIA's app does on Batocera (it starts xdg-open without the BROWSER
+  setting), so it's the way that works there.
+
+Each address is handed (once) to Signin-Helper.sh --url (which opens the GeForce NOW
 sign-in window, or saves the address).
 
   Open-Link-Service.py <pid of the app>   (Launch-GeForceNOW.sh starts it)
@@ -21,6 +26,7 @@ Plain Python, no D-Bus libraries needed (Batocera and HippOS may not have them).
 GFN_OPEN_LINK_HANDLER replaces what's run with the address (for testing).
 """
 import os
+import re
 import select
 import socket
 import struct
@@ -32,6 +38,11 @@ FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 HANDLER = os.environ.get("GFN_OPEN_LINK_HANDLER", "")
 LOG = os.environ.get("GFN_LOG", "/userdata/system/logs/gfn.log")
 INBOX = os.path.join(FILES, "sandbox", "inbox")
+# NVIDIA's sign-in address, as the app's xdg-open prints it (with its query:
+# this service's own log lines stop at the "?", so they never match)
+SIGNIN_RE = re.compile(r"https://[A-Za-z0-9.-]*nvidia\.com/[^\s'\"<>?]*(?:authorize|oauth|o-auth|login)[^\s'\"<>?]*\?[^\s'\"<>]+")
+HANDED = set()
+LOG_POS = [None]
 NAME = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
 OPENURI = "org.freedesktop.portal.OpenURI"
@@ -256,6 +267,9 @@ INTROSPECT = """<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspe
 
 
 def hand_over(uri):
+    if uri in HANDED:
+        return
+    HANDED.add(uri)
     if not uri.lower().startswith(("https://", "http://")):
         log("NVIDIA's app asked to open something that isn't a web page; left alone: " + uri[:80])
         return
@@ -286,12 +300,42 @@ def check_inbox():
             hand_over(uri)
 
 
+def check_log():
+    """The sign-in address in the app's output (gfn.log), written after we started."""
+    try:
+        size = os.path.getsize(LOG)
+    except OSError:
+        return
+    if LOG_POS[0] is None or size < LOG_POS[0]:
+        LOG_POS[0] = size if LOG_POS[0] is None else 0
+        return
+    if size == LOG_POS[0]:
+        return
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(LOG_POS[0])
+            chunk = f.read(size - LOG_POS[0])
+    except OSError:
+        return
+    # only whole lines: a line still being written is read next time
+    end = chunk.rfind(b"\n")
+    if end < 0:
+        return
+    LOG_POS[0] += end + 1
+    for m in SIGNIN_RE.finditer(chunk[:end].decode("utf-8", "replace")):
+        uri = m.group(0)
+        if uri not in HANDED:
+            log("NVIDIA's app printed its sign-in page " + uri.split("?")[0] + " (no browser to open it)")
+            hand_over(uri)
+
+
 def serve(bus, app_pid):
     tokens = 0
     while True:
         if app_pid and not os.path.exists(f"/proc/{app_pid}"):
             return
         check_inbox()
+        check_log()
         if bus is None:
             time.sleep(0.5)
             continue
@@ -362,6 +406,7 @@ def main():
             log(f"couldn't reach the session bus ({e})")
             bus = None
     log("ready to catch NVIDIA's sign-in page")
+    check_log()   # from here on
     serve(bus, app_pid)
     return 0
 
