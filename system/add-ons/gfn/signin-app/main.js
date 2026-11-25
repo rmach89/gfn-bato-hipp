@@ -89,8 +89,19 @@ app.whenReady().then(() => {
   win = new BrowserWindow({
     x: area.x, y: area.y, width: area.width, height: area.height, frame: false,
     fullscreen: true, kiosk: true, backgroundColor: '#0b0d09', autoHideMenuBar: true, show: true,
+    alwaysOnTop: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  // in front of NVIDIA's app (which is open and waiting behind it), with the
+  // controller's and keyboard's input
+  const toFront = () => {
+    if (!win || win.isDestroyed()) return;
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.show(); win.moveTop(); win.focus();
+  };
+  toFront();
+  win.once('ready-to-show', toFront);
+  win.webContents.once('did-finish-load', toFront);
   guard(win.webContents);
   const page = fs.readFileSync(path.join(__dirname, 'signin-page.js'), 'utf8');
   win.webContents.on('dom-ready', () => {
