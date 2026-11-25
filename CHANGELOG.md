@@ -14,6 +14,7 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
 - No web browser is used or installed.
 - GeForce NOW Settings in EmulationStation's GeForce NOW list, right under GeForce NOW and above the games (opens fullscreen; can be turned off in Settings). Launch Single Game still starts GeForce NOW itself.
+- GeForce NOW Settings is a fullscreen menu for the controller (D-pad or stick, A, B) and the keyboard (arrows, Enter, Esc), from F1 and from the game list; the text menu is left only where it can't open.
 - NVIDIA's app runs on the newest Freedesktop runtime on Flathub (26.08 today, checked weekly) instead of the 24.08 it asks for, which is no longer updated.
 - Sign-in: NVIDIA's app asks the desktop's "open this link" service for its sign-in page, which Batocera doesn't run; the add-on stands in for it while the app is open and catches the page's address (saved in `gfn-signin-url.txt`; the sign-in window opens it on the signin-window branch).
 - Wayland: on Batocera's Wayland builds the app runs on Wayland (picked automatically; X11 elsewhere).

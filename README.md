@@ -52,6 +52,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 ![Your games in the list](docs/images/2-game-list.jpg)
 ![3D game boxes (made-up sample games)](docs/images/3-3d-boxes.jpg)
 ![The store badges up close](docs/images/3b-store-badge-closeup.png)
+![GeForce NOW Settings: a fullscreen menu for the controller and the keyboard](docs/images/9-settings.png)
 ![A cover's platform banner and a spine scan's top, replaced by the GeForce NOW header](docs/images/8-banner-and-spine.jpg)
 
 ## What you need
