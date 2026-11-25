@@ -130,6 +130,12 @@ if [ "$(cfg runtime latest)" != app ] && [ -s "$FILES/.runtime-branch" ]; then
         FP+=("--runtime=org.freedesktop.Platform//$rt"); echo "runtime: org.freedesktop.Platform $rt"
     fi
 fi
+# NVIDIA's sign-in page: the app opens it with xdg-open in its sandbox, which
+# wants a web browser. Its "browser" here is sandbox/open-link, which passes
+# the address out to Open-Link-Service.py (no browser is installed or used).
+# XDG_CURRENT_DESKTOP=X-Generic: xdg-open goes by BROWSER, whatever desktop.
+chmod +x "$FILES/sandbox/open-link" 2>/dev/null
+FP+=("--filesystem=$FILES/sandbox" "--env=BROWSER=$FILES/sandbox/open-link" "--env=XDG_CURRENT_DESKTOP=X-Generic")
 if [ -n "$ROUTE" ]; then
     # straight into the game: the app's own direct-launch option (what its
     # desktop shortcuts use)
@@ -153,9 +159,8 @@ export DISPLAY="${DISPLAY:-:0}"
 echo "running: ${CMD[*]}"
 setsid "${CMD[@]}" &
 APP=$!
-# NVIDIA's sign-in page: the app asks the desktop's "open this link" service
-# for it, which Batocera doesn't run; this catches it (Open-Link-Service.py)
-[ -n "$DBUS_SESSION_BUS_ADDRESS" ] && setsid python3 "$FILES/Open-Link-Service.py" "$APP" < /dev/null > /dev/null 2>&1 &
+# NVIDIA's sign-in page, caught on its way out of the app (Open-Link-Service.py)
+setsid python3 "$FILES/Open-Link-Service.py" "$APP" < /dev/null > /dev/null 2>&1 &
 setsid python3 "$FILES/Exit-Watcher.py" "$APP" < /dev/null > /dev/null 2>&1 &
 [ "$(cfg sign_in_helper true)" != false ] && setsid bash "$FILES/Signin-Helper.sh" "$APP" < /dev/null > /dev/null 2>&1 &
 wait "$APP"

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Catches the web pages NVIDIA's app asks to open (its sign-in page).
 
-NVIDIA's app runs in Flatpak, and an app in Flatpak opens a web page by asking
-the desktop's "open this link" service (org.freedesktop.portal.Desktop,
-OpenURI) on the session bus. Batocera doesn't run that service and has no web
-browser, so the request goes nowhere and the app's sign-in just spins.
+NVIDIA's app (in Flatpak) opens its sign-in page with xdg-open inside its
+sandbox, which looks for a web browser; Batocera has none, so the sign-in
+just spins. Two ways in, both watched here while the app is open:
 
-This plays that service for the time the app is open: it takes the address
-and hands it to Signin-Helper.sh --url (which opens the GeForce NOW sign-in
-window, or saves the address). It then tells the app the page was opened.
-It only answers if no other such service is running.
+- sandbox/open-link: the app's "web browser" (Launch-GeForceNOW.sh sets
+  BROWSER to it); it leaves the address in sandbox/inbox/. This is the way
+  NVIDIA's app uses (seen on Batocera).
+- the desktop's "open this link" service (org.freedesktop.portal.Desktop,
+  OpenURI) on the session bus, which Flatpak apps may ask instead: played
+  here when no other such service runs.
+
+Each address is handed to Signin-Helper.sh --url (which opens the GeForce NOW
+sign-in window, or saves the address).
 
   Open-Link-Service.py <pid of the app>   (Launch-GeForceNOW.sh starts it)
 
@@ -27,6 +31,7 @@ import time
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 HANDLER = os.environ.get("GFN_OPEN_LINK_HANDLER", "")
 LOG = os.environ.get("GFN_LOG", "/userdata/system/logs/gfn.log")
+INBOX = os.path.join(FILES, "sandbox", "inbox")
 NAME = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
 OPENURI = "org.freedesktop.portal.OpenURI"
@@ -262,12 +267,39 @@ def hand_over(uri):
         log(f"couldn't hand the page over ({e})")
 
 
+def check_inbox():
+    """Addresses the app's "web browser" (sandbox/open-link) left."""
+    try:
+        names = sorted(n for n in os.listdir(INBOX) if n.startswith("link-"))
+    except OSError:
+        return
+    for n in names:
+        p = os.path.join(INBOX, n)
+        try:
+            with open(p) as f:
+                uri = f.read().strip()
+            os.remove(p)
+        except OSError:
+            continue
+        if uri:
+            log("NVIDIA's app opened " + uri.split("?")[0] + " (with its web browser setting)")
+            hand_over(uri)
+
+
 def serve(bus, app_pid):
     tokens = 0
     while True:
         if app_pid and not os.path.exists(f"/proc/{app_pid}"):
             return
-        m = bus.recv(1.0)
+        check_inbox()
+        if bus is None:
+            time.sleep(0.5)
+            continue
+        try:
+            m = bus.recv(0.5)
+        except OSError:
+            bus = None
+            continue
         if m is None:
             continue
         kind, serial, f, body = m
@@ -308,27 +340,29 @@ def serve(bus, app_pid):
 
 def main():
     app_pid = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
+    os.makedirs(INBOX, exist_ok=True)
+    for n in os.listdir(INBOX):   # anything left from before is stale
+        try:
+            os.remove(os.path.join(INBOX, n))
+        except OSError:
+            pass
+    bus = None
     address = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
-    if not address:
-        log("no session bus; NVIDIA's sign-in page can't be caught")
-        return 1
-    try:
-        bus = Bus(address)
-        bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
-        # 4: don't queue. 1 = ours, else another service has it already
-        got = bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-                       "su", (NAME, 4))
-    except OSError as e:
-        log(f"couldn't reach the session bus ({e})")
-        return 1
-    if not got or got[0] != 1:
-        log("this system already has a service for opening links; it's left to do that")
-        return 0
+    if address:
+        try:
+            bus = Bus(address)
+            bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+            # 4: don't queue. 1 = ours, else another service has it already
+            got = bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+                           "su", (NAME, 4))
+            if not got or got[0] != 1:
+                log("this system already has a service for opening links; it's left to do that")
+                bus = None
+        except OSError as e:
+            log(f"couldn't reach the session bus ({e})")
+            bus = None
     log("ready to catch NVIDIA's sign-in page")
-    try:
-        serve(bus, app_pid)
-    except OSError:
-        pass
+    serve(bus, app_pid)
     return 0
 
 
