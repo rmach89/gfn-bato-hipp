@@ -80,6 +80,31 @@ def close_app(pid):
             time.sleep(0.1)
 
 
+def signin_window_pids():
+    """The GeForce NOW sign-in window's engine, if it's open (its main process)."""
+    out = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                argv = f.read().split(b"\0")
+        except OSError:
+            continue
+        if argv and argv[0].endswith(b"signin-runtime/electron") and not any(a.startswith(b"--type=") for a in argv):
+            out.append(int(d))
+    return out
+
+
+def close_signin_window(pids):
+    for p in pids:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except OSError:
+            pass
+    log("View + Menu held: closed the sign-in window (NVIDIA's app stays open)")
+
+
 def main():
     if len(sys.argv) < 2 or not sys.argv[1].isdigit():
         print(__doc__)
@@ -148,6 +173,15 @@ def main():
         if both:
             since = since or time.monotonic()
             if time.monotonic() - since >= hold:
+                # the sign-in window open on top: View + Menu closes just it
+                sw = signin_window_pids()
+                if sw:
+                    close_signin_window(sw)
+                    since = None
+                    for s_ in pressed.values():
+                        s_.clear()
+                    time.sleep(1)
+                    continue
                 close_app(pid)
                 return 0
         else:

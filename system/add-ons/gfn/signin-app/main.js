@@ -12,6 +12,7 @@ const { app, BrowserWindow, session, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const http = require('http');
 
 const LOG = process.env.GFN_SIGNIN_LOG || '/userdata/system/logs/gfn-signin.log';
 function log(msg) {
@@ -47,6 +48,27 @@ function closeSoon(ms, why) {
   closing = true;
   log(`closing (${why})`);
   setTimeout(() => { try { app.quit(); } catch (e) { process.exit(0); } }, ms);
+}
+
+// where a page is, for the log: never its query (sign-in codes live there)
+function where(url) { try { const u = new URL(url); return `${u.protocol}//${u.host}${u.pathname}`; } catch (e) { return '?'; } }
+
+// the sign-in going back to NVIDIA's app (a page on this machine): done as
+// soon as it's sent, whatever the app answers (a page, a redirect, nothing)
+let handedBack = false;
+function handedBackToApp(url, how) {
+  if (handedBack) return;
+  handedBack = true;
+  log(`signed in: the sign-in is going back to NVIDIA's app (${where(url)}, ${how})`);
+  closeSoon(3000, 'signed in, back to the app');
+}
+// if the window couldn't deliver it, delivered from here (same address, once)
+function deliver(url) {
+  try {
+    http.get(url, { timeout: 5000 }, (res) => { log(`delivered to NVIDIA's app directly (${res.statusCode})`); res.resume(); })
+      .on('error', (e) => log(`couldn't reach NVIDIA's app at ${where(url)}: ${e.message}`))
+      .on('timeout', function () { this.destroy(); });
+  } catch (e) { log(`couldn't reach NVIDIA's app: ${e.message}`); }
 }
 
 // the sign-in comes back as an address only NVIDIA's app understands (not a
@@ -103,6 +125,25 @@ app.whenReady().then(() => {
   win.once('ready-to-show', toFront);
   win.webContents.once('did-finish-load', toFront);
   guard(win.webContents);
+  const local = ['*://localhost/*', '*://127.0.0.1/*', '*://[::1]/*'];
+  session.defaultSession.webRequest.onBeforeRequest({ urls: local }, (d, cb) => {
+    if (d.resourceType === 'mainFrame') handedBackToApp(d.url, 'sent');
+    cb({});
+  });
+  session.defaultSession.webRequest.onCompleted({ urls: local }, (d) => {
+    if (d.resourceType === 'mainFrame') log(`NVIDIA's app answered ${d.statusCode}`);
+  });
+  session.defaultSession.webRequest.onErrorOccurred({ urls: local }, (d) => {
+    if (d.resourceType !== 'mainFrame' || d.error === 'net::ERR_ABORTED') return;
+    log(`the window couldn't reach NVIDIA's app (${d.error}); delivering it directly`);
+    deliver(d.url);
+  });
+  win.webContents.on('did-start-navigation', (e, oldUrl, inPlace, oldMain) => {
+    // newer Electron: the details are on the event; older: arguments
+    const url = e && e.url !== undefined ? e.url : oldUrl;
+    const isMain = e && e.isMainFrame !== undefined ? e.isMainFrame : oldMain;
+    if (isMain && url) log(`page: ${where(url)}`);
+  });
   const page = fs.readFileSync(path.join(__dirname, 'signin-page.js'), 'utf8');
   win.webContents.on('dom-ready', () => {
     const url = win.webContents.getURL();
@@ -110,9 +151,8 @@ app.whenReady().then(() => {
     try { u = new URL(url); } catch (e) { /* ignore */ }
     if (u && isLocal(u)) {
       // NVIDIA's app has the sign-in now
-      log('signed in: the sign-in was handed back to NVIDIA\'s app');
+      handedBackToApp(url, 'page shown');
       win.webContents.executeJavaScript(`document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;inset:0;z-index:2147483647;background:#0b0d09;color:#eee;display:flex;align-items:center;justify-content:center;font:600 34px system-ui"><div style="text-align:center"><div style="color:#76b900;font-size:60px">✓</div>Signed in. Back to GeForce NOW…</div></div>')`).catch(() => {});
-      closeSoon(2500, 'signed in');
       return;
     }
     win.webContents.executeJavaScript(page).catch((e) => log(`page script: ${e.message}`));
