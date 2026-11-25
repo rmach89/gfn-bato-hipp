@@ -26,11 +26,14 @@ if [ -f "$LIST" ] && ! tr -d '\r' < "$LIST" | grep -v '^[[:space:]]*#' | grep -q
 rm -f "$ARM"
 [ -f "$GAMEPATH" ] || exit 0
 
-# count the real files in the system's folder (ignoring hidden files and metadata)
+# count the real files in the system's folder (ignoring hidden files, metadata
+# and entries whose file starts with "_", like an add-on's Settings entry)
 DIR="$(dirname "$GAMEPATH")"
-COUNT=$(find "$DIR" -maxdepth 1 -type f ! -name '.*' ! -name 'gamelist.xml' ! -name '_info.txt' | wc -l)
+COUNT=$(find "$DIR" -maxdepth 1 -type f ! -name '.*' ! -name '_*' ! -name 'gamelist.xml' ! -name '_info.txt' | wc -l)
 echo "$(date) system=$SYSTEM count=$COUNT path=$GAMEPATH"
 [ "$COUNT" -eq 1 ] || exit 0
+# the one game (not, say, a Settings entry that happened to be on screen)
+GAMEPATH="$(find "$DIR" -maxdepth 1 -type f ! -name '.*' ! -name '_*' ! -name 'gamelist.xml' ! -name '_info.txt' | head -n1)"
 
 # launch through ES's local web server straight away (in the background so
 # ES isn't blocked): the list hardly shows before the game starts

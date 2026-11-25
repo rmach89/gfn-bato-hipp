@@ -4,15 +4,22 @@
 # (resolution, frame rate...) is set in NVIDIA's app, in its Settings.
 #   gfn-settings.sh             the menu (in this terminal)
 #   gfn-settings.sh --window    open it in a terminal window (the F1 shortcut)
+#   gfn-settings.sh --fullscreen   the whole screen (GeForce NOW Settings in
+#                                  EmulationStation's GeForce NOW list)
 FILES=/userdata/system/add-ons/gfn
 CONFIG="$FILES/config.json"
 TITLE="GeForce NOW Settings"
 
-if [ "$1" = "--window" ]; then
+if [ "$1" = "--window" ] || [ "$1" = "--fullscreen" ]; then
+    export DISPLAY="${DISPLAY:-:0}"
     for t in xterm lxterminal xfce4-terminal; do
         command -v $t >/dev/null 2>&1 || continue
         case $t in
-            xterm) exec xterm -T "$TITLE" -geometry 100x32 -fa Monospace -fs 13 -e bash "$0" ;;
+            xterm)
+                if [ "$1" = "--fullscreen" ]; then
+                    exec xterm -T "$TITLE" -fullscreen -bg black -fg white -fa Monospace -fs 20 -e bash "$0"
+                fi
+                exec xterm -T "$TITLE" -geometry 100x32 -fa Monospace -fs 13 -e bash "$0" ;;
             lxterminal) exec lxterminal --title="$TITLE" -e bash "$0" ;;
             xfce4-terminal) exec xfce4-terminal --title="$TITLE" -x bash "$0" ;;
         esac
@@ -56,7 +63,7 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"; sil="$(get settings_in_list true)"
     if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready, Electron $(python3 "$FILES/Signin-Engine.py" --version 2>/dev/null)"
     elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="its engine isn't here and downloading is off"
     elif [ -x /userdata/system/add-ons/xcloud/runtime/electron ] || [ -x /userdata/system/add-ons/luna/runtime/electron ] || command -v electron >/dev/null 2>&1; then eng="uses the Electron already here the next time it's needed (nothing to download)"
@@ -77,6 +84,7 @@ while true; do
    6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
    7  Update the sign-in window's engine
    8  Show the last launch's log
+   9  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -105,6 +113,10 @@ MENU
         6) if [ "$sw" = false ]; then set_value sign_in_window true; else set_value sign_in_window false; fi ;;
         7) echo; python3 "$FILES/Signin-Engine.py" --update; echo; read -r -p "Press Enter to go back. " _ ;;
         8) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        9)
+            if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
+            python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
+            ;;
         q|Q) exit 0 ;;
     esac
 done
