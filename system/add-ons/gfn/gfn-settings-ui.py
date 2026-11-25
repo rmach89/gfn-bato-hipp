@@ -1,0 +1,668 @@
+#!/usr/bin/env python3
+"""GeForce NOW Settings: a fullscreen menu for the controller and the keyboard.
+
+  gfn-settings-ui.py              fullscreen (EmulationStation's list, F1)
+  gfn-settings-ui.py --shot DIR   (testing) draw each screen to DIR as pictures
+
+Controller: D-pad or left stick to move, A to choose, B to go back.
+Keyboard: arrow keys, Enter (or Space) to choose, Esc (or Backspace) to go back.
+
+The screen is drawn with Pillow (as the 3D boxes are) and shown with pygame,
+which Batocera has. The controller is read straight from /dev/input, as the
+View + Menu exit does, so it works whatever EmulationStation's pad settings.
+Exits with code 3 when pygame or a screen isn't there (gfn-settings.sh then
+opens the text menu instead).
+"""
+import glob
+import json
+import math
+import os
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
+CONFIG = os.path.join(FILES, "config.json")
+LOGDIR = os.environ.get("GFN_LOGDIR", "/userdata/system/logs")
+INPUT = os.environ.get("GFN_INPUT_DIR", "/dev/input")
+
+GREEN = (118, 185, 0)
+BG = (11, 13, 9)
+TEXT = (236, 238, 232)
+DIM = (150, 156, 145)
+PANEL = (24, 28, 20)
+
+# ---------- settings file ----------
+def cfg():
+    try:
+        with open(CONFIG) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def set_cfg(key, value):
+    c = cfg()
+    c[key] = value
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(CONFIG))
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(c, indent=2) + "\n")
+    os.replace(tmp, CONFIG)
+
+
+def on(key, default=True):
+    v = cfg().get(key, default)
+    return v is not False and str(v).lower() != "false"
+
+
+LIST_CHOICES = [
+    ("library", "Your library", "The games on the stores you've linked in NVIDIA's app."),
+    ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
+    ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
+    ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
+    ("off", "Off", "Just GeForce NOW itself in the list."),
+]
+
+
+def list_label(v):
+    return next((n for k, n, _ in LIST_CHOICES if k == v), "Your library")
+
+
+# ---------- the menu ----------
+class Item:
+    def __init__(self, label, value=None, help="", action=None, kind="action"):
+        self.label, self.value, self.help, self.action, self.kind = label, value, help, action, kind
+
+
+class App:
+    """The menu's state and what each button does; draws itself with Pillow."""
+
+    def __init__(self, size):
+        self.W, self.H = size
+        self.sel = 0
+        self.screen = "main"          # main | choose | task | log
+        self.choose_sel = 0
+        self.task = None              # {"title", "lines", "done", "ok"}
+        self.log_lines, self.log_top = [], 0
+        self.app_status = "Checking NVIDIA's app…"
+        self.quit = False
+        self.dirty = True
+        self._fonts = {}
+        self._bg = None
+        self._logo = None
+        threading.Thread(target=self._check_app, daemon=True).start()
+
+    # --- things that take a moment ---
+    def _check_app(self):
+        try:
+            out = subprocess.run(["bash", os.path.join(FILES, "Setup-App.sh"), "--check"],
+                                 capture_output=True, text=True, timeout=30).stdout
+            line = out.strip().splitlines()[-1] if out.strip() else "NVIDIA's app: not checked"
+            self.app_status = line.replace("[GeForce NOW] ", "")
+        except Exception:
+            self.app_status = "NVIDIA's app: couldn't check"
+        self.dirty = True
+
+    def run_task(self, title, cmd, after=None):
+        self.task = {"title": title, "lines": [], "done": False, "ok": None, "start": time.time()}
+        self.screen = "task"
+        self.dirty = True
+
+        def go():
+            try:
+                p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     stdin=subprocess.DEVNULL, errors="replace")
+                for line in p.stdout:
+                    line = line.rstrip()
+                    if line:
+                        self.task["lines"].append(line.replace("[GeForce NOW] ", ""))
+                        self.task["lines"] = self.task["lines"][-200:]
+                        self.dirty = True
+                self.task["ok"] = p.wait() == 0
+            except Exception as e:
+                self.task["lines"].append(f"Couldn't run it: {e}")
+                self.task["ok"] = False
+            if after:
+                try:
+                    after()
+                except Exception:
+                    pass
+            self.task["done"] = True
+            self.dirty = True
+        threading.Thread(target=go, daemon=True).start()
+
+    def update_list(self, mode=None):
+        mode = mode or str(cfg().get("game_list", "library"))
+        sync = os.path.join(FILES, "Sync-GameList.py")
+        log = os.path.join(LOGDIR, "gfn-gamelist.log")
+        size = os.path.getsize(log) if os.path.exists(log) else 0
+
+        def summary():
+            # Sync-GameList.py writes to its log: show what it wrote this time
+            try:
+                with open(log, errors="replace") as f:
+                    f.seek(size)
+                    new = [l.rstrip().split("  ", 1)[-1] for l in f if l.strip()]
+                self.task["lines"].extend(new[-30:])
+            except OSError:
+                pass
+            self._check_app()
+        self.run_task("Updating the game list", ["python3", sync, mode], after=summary)
+
+    # --- the main menu's items, as things are now ---
+    def items(self):
+        c = cfg()
+        gl = str(c.get("game_list", "library"))
+        out = [
+            Item("Game list in EmulationStation", list_label(gl),
+                 "Which games are listed under GeForce NOW in EmulationStation.", self.open_choose, "choose"),
+            Item("3D game boxes", "On" if on("game_list_3d") else "Off",
+                 "Show the games as 3D boxes with the GeForce NOW header and store badge.",
+                 self.toggle_3d, "toggle"),
+            Item("Update the game list now", None,
+                 "Read your library and NVIDIA's catalog again, with pictures.", lambda: self.update_list(), "action"),
+            Item("Close the app with View + Menu", ("On (hold %s s)" % c.get("exit_hold_seconds", 2)) if on("exit_combo") else "Off",
+                 "Hold View + Menu (Select + Start) to close NVIDIA's app and come back here.",
+                 lambda: self.toggle("exit_combo"), "toggle"),
+            Item("Show Settings in the game list", "On" if on("settings_in_list") else "Off",
+                 "GeForce NOW Settings as the second entry in the GeForce NOW list.",
+                 self.toggle_settings_entry, "toggle"),
+        ]
+        if os.path.exists(os.path.join(FILES, "Signin-Engine.py")):
+            out += [
+                Item("Sign-in window (no web browser)", "On" if on("sign_in_window") else "Off",
+                     "Opens NVIDIA's sign-in page in the add-on's own fullscreen window.",
+                     lambda: self.toggle("sign_in_window"), "toggle"),
+                Item("Update the sign-in window's engine", None,
+                     "Uses the newest Electron here (Xbox Cloud Gaming's, Luna's) or downloads a newer one.",
+                     lambda: self.run_task("Updating the sign-in window's engine",
+                                           ["python3", os.path.join(FILES, "Signin-Engine.py"), "--update"]), "action"),
+            ]
+        out += [
+            Item("Update NVIDIA's GeForce NOW app", None,
+                 "Get the newest version of NVIDIA's app and the newest runtime.",
+                 lambda: self.run_task("Updating NVIDIA's GeForce NOW app",
+                                       ["bash", os.path.join(FILES, "Setup-App.sh"), "--update"],
+                                       after=self._check_app), "action"),
+            Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
+                 self.open_log, "action"),
+            Item("Close Settings", None, "Back to EmulationStation.", self.close, "action"),
+        ]
+        return out
+
+    # --- actions ---
+    def toggle(self, key):
+        set_cfg(key, not on(key))
+
+    def toggle_3d(self):
+        self.toggle("game_list_3d")
+        if str(cfg().get("game_list", "library")) != "off":
+            self.update_list()
+
+    def toggle_settings_entry(self):
+        self.toggle("settings_in_list")
+        subprocess.run(["python3", os.path.join(FILES, "Sync-GameList.py"), "--settings-entry"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+
+    def open_choose(self):
+        gl = str(cfg().get("game_list", "library"))
+        self.choose_sel = next((i for i, (k, _, _) in enumerate(LIST_CHOICES) if k == gl), 0)
+        self.screen = "choose"
+
+    def open_log(self):
+        noise = ("raster_decoder", "Fontconfig", "crashdump", "BifrostClient", "GroupMarkerNotSet",
+                 "/usr/bin/xdg-open:", "ssl_client_socket", "egrep: warning")
+        import re
+        private = re.compile(r"(https?://[^\s'\"?]+)\?[^\s'\"]*")   # sign-in codes and ids
+        try:
+            with open(os.path.join(LOGDIR, "gfn.log"), errors="replace") as f:
+                lines = [private.sub(r"\1?…", l.rstrip()) for l in f if l.strip() and not any(n in l for n in noise)]
+        except OSError:
+            lines = ["(no log yet: GeForce NOW hasn't been opened)"]
+        self.log_lines = lines[-400:] or ["(the log is empty)"]
+        self.log_top = max(0, len(self.log_lines) - self.log_rows())
+        self.screen = "log"
+
+    def close(self):
+        self.quit = True
+
+    # --- buttons: up, down, left, right, ok, back ---
+    def press(self, b):
+        self.dirty = True
+        if self.screen == "main":
+            n = len(self.items())
+            if b == "up":
+                self.sel = (self.sel - 1) % n
+            elif b == "down":
+                self.sel = (self.sel + 1) % n
+            elif b in ("ok", "right", "left") :
+                it = self.items()[self.sel]
+                if b == "ok" or it.kind in ("toggle", "choose"):
+                    it.action()
+            elif b == "back":
+                self.close()
+        elif self.screen == "choose":
+            if b == "up":
+                self.choose_sel = (self.choose_sel - 1) % len(LIST_CHOICES)
+            elif b == "down":
+                self.choose_sel = (self.choose_sel + 1) % len(LIST_CHOICES)
+            elif b == "ok":
+                k = LIST_CHOICES[self.choose_sel][0]
+                set_cfg("game_list", k)
+                self.update_list(k)
+            elif b == "back":
+                self.screen = "main"
+        elif self.screen == "task":
+            if self.task and self.task["done"] and b in ("ok", "back"):
+                self.screen = "main"
+        elif self.screen == "log":
+            rows = self.log_rows()
+            if b == "up":
+                self.log_top = max(0, self.log_top - 1)
+            elif b == "down":
+                self.log_top = min(max(0, len(self.log_lines) - rows), self.log_top + 1)
+            elif b == "left":
+                self.log_top = max(0, self.log_top - rows)
+            elif b == "right":
+                self.log_top = min(max(0, len(self.log_lines) - rows), self.log_top + rows)
+            elif b in ("ok", "back"):
+                self.screen = "main"
+
+    # ---------- drawing ----------
+    def font(self, size, bold=False):
+        key = (size, bold)
+        if key not in self._fonts:
+            names = (["DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "NotoSans-Bold.ttf", "OpenSans-Bold.ttf"] if bold
+                     else ["DejaVuSans.ttf", "LiberationSans-Regular.ttf", "NotoSans-Regular.ttf", "OpenSans-Regular.ttf"])
+            path = None
+            for n in names:
+                hits = glob.glob(f"/usr/share/fonts/**/{n}", recursive=True)
+                if hits:
+                    path = hits[0]
+                    break
+            if not path:
+                hits = glob.glob("/usr/share/fonts/**/*.ttf", recursive=True) + \
+                    glob.glob("/usr/share/emulationstation/resources/*.ttf")
+                path = hits[0] if hits else None
+            self._fonts[key] = ImageFont.truetype(path, size) if path else ImageFont.load_default()
+        return self._fonts[key]
+
+    def u(self, x):
+        """A size in 1080p units, for this screen."""
+        return max(1, round(x * self.H / 1080))
+
+    def background(self):
+        if self._bg is None:
+            bg = Image.new("RGB", (self.W, self.H), BG)
+            glow = Image.new("RGB", (self.W, self.H), BG)
+            d = ImageDraw.Draw(glow)
+            d.ellipse((-self.W * 0.3, -self.H * 0.6, self.W * 0.55, self.H * 0.5), fill=(26, 40, 8))
+            bg = Image.blend(bg, glow.filter(ImageFilter.GaussianBlur(self.u(160))), 0.9)
+            d = ImageDraw.Draw(bg)
+            d.rectangle((0, 0, self.u(10), self.H), fill=GREEN)
+            self._bg = bg
+        return self._bg.copy()
+
+    def logo(self):
+        if self._logo is None:
+            try:
+                im = Image.open(os.path.join(FILES, "gfn.png")).convert("RGBA")
+                h = self.u(86)
+                self._logo = im.resize((round(im.width * h / im.height), h), Image.LANCZOS)
+            except Exception:
+                self._logo = False
+        return self._logo
+
+    def text_w(self, d, s, f):
+        return d.textlength(s, font=f)
+
+    def fit(self, d, s, f, w):
+        if self.text_w(d, s, f) <= w:
+            return s
+        while s and self.text_w(d, s + "…", f) > w:
+            s = s[:-1]
+        return s + "…"
+
+    def header(self, im, d, subtitle="Settings"):
+        x0, y0 = self.u(90), self.u(60)
+        lg = self.logo()
+        if lg:
+            im.paste(lg, (x0, y0), lg)
+            x = x0 + lg.width + self.u(36)
+        else:
+            d.text((x0, y0), "GeForce NOW", font=self.font(self.u(56), True), fill=TEXT)
+            x = x0 + self.u(420)
+        d.line((x, y0 + self.u(8), x, y0 + self.u(78)), fill=(60, 66, 54), width=self.u(2))
+        d.text((x + self.u(30), y0 + self.u(14)), subtitle, font=self.font(self.u(50), True), fill=TEXT)
+        v = f"add-on v{cfg().get('version', '?')}"
+        f = self.font(self.u(24))
+        d.text((self.W - self.u(90) - self.text_w(d, v, f), y0 + self.u(30)), v, font=f, fill=DIM)
+
+    def button_hint(self, d, x, y, letter, words, colour):
+        r = self.u(20)
+        d.ellipse((x, y, x + 2 * r, y + 2 * r), fill=colour)
+        f = self.font(self.u(22), True)
+        d.text((x + r, y + r), letter, font=f, fill=BG, anchor="mm")
+        f2 = self.font(self.u(26))
+        d.text((x + 2 * r + self.u(12), y + r), words, font=f2, fill=TEXT, anchor="lm")
+        return x + 2 * r + self.u(12) + self.text_w(d, words, f2) + self.u(46)
+
+    def footer(self, d, hints):
+        y = self.H - self.u(86)
+        d.line((self.u(90), y - self.u(26), self.W - self.u(90), y - self.u(26)), fill=(40, 46, 34), width=self.u(2))
+        x = self.u(90)
+        for letter, words, colour in hints:
+            x = self.button_hint(d, x, y, letter, words, colour)
+        kb = "Keyboard: ↑ ↓  Enter  Esc"
+        f = self.font(self.u(24))
+        d.text((self.W - self.u(90) - self.text_w(d, kb, f), y + self.u(20)), kb, font=f, fill=DIM, anchor="lm")
+
+    def draw(self):
+        im = self.background()
+        d = ImageDraw.Draw(im)
+        if self.screen == "log":
+            self.draw_log(im, d)
+        else:
+            self.draw_main(im, d)
+            if self.screen == "choose":
+                self.draw_choose(im)
+                d = ImageDraw.Draw(im)
+            elif self.screen == "task":
+                self.draw_task(im)
+        self.dirty = False
+        return im
+
+    def draw_main(self, im, d):
+        self.header(im, d)
+        f_status = self.font(self.u(26))
+        d.text((self.u(90), self.u(176)), self.fit(d, self.app_status, f_status, self.W - self.u(180)),
+               font=f_status, fill=DIM)
+        items = self.items()
+        self.sel = min(self.sel, len(items) - 1)
+        top, left, right = self.u(236), self.u(90), self.W - self.u(90)
+        help_h = self.u(120)
+        row = min(self.u(76), (self.H - top - self.u(130) - help_h) // max(1, len(items)))
+        fl, fv = self.font(min(self.u(34), round(row * 0.46))), self.font(min(self.u(32), round(row * 0.44)), True)
+        for i, it in enumerate(items):
+            y = top + i * row
+            sel = i == self.sel and self.screen == "main"
+            if sel:
+                d.rounded_rectangle((left, y + self.u(4), right, y + row - self.u(4)), radius=self.u(10), fill=(34, 48, 18))
+                d.rounded_rectangle((left, y + self.u(4), left + self.u(8), y + row - self.u(4)), radius=self.u(4), fill=GREEN)
+            d.text((left + self.u(34), y + row // 2), it.label, font=fl, fill=TEXT if sel or True else DIM, anchor="lm")
+            if it.value is not None:
+                col = GREEN if it.value.startswith("On") or it.kind == "choose" else DIM
+                val = it.value + ("   ›" if it.kind == "choose" else "")
+                d.text((right - self.u(34), y + row // 2), val, font=fv, fill=col, anchor="rm")
+            elif it.kind == "action" and sel:
+                d.text((right - self.u(34), y + row // 2), "›", font=fv, fill=GREEN, anchor="rm")
+        # what the chosen item does
+        it = items[self.sel]
+        y = top + len(items) * row + self.u(26)
+        d.text((left + self.u(34), y), self.fit(d, it.help, self.font(self.u(26)), right - left - self.u(68)),
+               font=self.font(self.u(26)), fill=DIM)
+        word = "Change" if it.kind in ("toggle", "choose") else "Select"
+        self.footer(d, [("A", word, GREEN), ("B", "Close", (200, 70, 60))])
+
+    def panel(self, im, w, h):
+        shade = Image.new("RGBA", im.size, (0, 0, 0, 170))
+        im.paste(Image.alpha_composite(im.convert("RGBA"), shade).convert("RGB"))
+        d = ImageDraw.Draw(im)
+        x0, y0 = (self.W - w) // 2, (self.H - h) // 2
+        d.rounded_rectangle((x0, y0, x0 + w, y0 + h), radius=self.u(18), fill=PANEL, outline=(60, 72, 44), width=self.u(2))
+        d.rectangle((x0 + self.u(18), y0, x0 + w - self.u(18), y0 + self.u(5)), fill=GREEN)
+        return d, x0, y0
+
+    def draw_choose(self, im):
+        w, h = self.u(1100), self.u(720)
+        d, x0, y0 = self.panel(im, w, h)
+        d.text((x0 + self.u(50), y0 + self.u(46)), "Game list in EmulationStation", font=self.font(self.u(40), True), fill=TEXT)
+        cur = str(cfg().get("game_list", "library"))
+        row = self.u(96)
+        for i, (k, name, help_) in enumerate(LIST_CHOICES):
+            y = y0 + self.u(130) + i * row
+            sel = i == self.choose_sel
+            if sel:
+                d.rounded_rectangle((x0 + self.u(30), y, x0 + w - self.u(30), y + row - self.u(10)), radius=self.u(10), fill=(34, 48, 18))
+            cx, cy, r = x0 + self.u(76), y + (row - self.u(10)) // 2, self.u(14)
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=GREEN if sel or k == cur else DIM, width=self.u(3))
+            if k == cur:
+                d.ellipse((cx - r + self.u(7), cy - r + self.u(7), cx + r - self.u(7), cy + r - self.u(7)), fill=GREEN)
+            d.text((x0 + self.u(112), y + self.u(12)), name, font=self.font(self.u(32), True), fill=TEXT)
+            d.text((x0 + self.u(112), y + self.u(52)), self.fit(d, help_, self.font(self.u(22)), w - self.u(160)),
+                   font=self.font(self.u(22)), fill=DIM)
+        d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Choose (the list updates)      B  Back",
+               font=self.font(self.u(24)), fill=DIM)
+
+    def draw_task(self, im):
+        w, h = self.u(1300), self.u(700)
+        d, x0, y0 = self.panel(im, w, h)
+        t = self.task or {}
+        d.text((x0 + self.u(50), y0 + self.u(46)), t.get("title", ""), font=self.font(self.u(38), True), fill=TEXT)
+        if not t.get("done"):
+            # a turning ring of dots while it works
+            cx, cy = x0 + w - self.u(80), y0 + self.u(70)
+            k = int((time.time() - t.get("start", 0)) * 8)
+            for j in range(8):
+                a = (j / 8) * 2 * math.pi
+                r = self.u(6)
+                c = GREEN if (k - j) % 8 < 3 else (50, 60, 40)
+                px, py = cx + math.cos(a) * self.u(22), cy + math.sin(a) * self.u(22)
+                d.ellipse((px - r, py - r, px + r, py + r), fill=c)
+            state, col = "Working… this can take a while.", DIM
+        else:
+            state, col = ("Done." if t.get("ok") else "It didn't finish: see the lines above."), (GREEN if t.get("ok") else (230, 110, 90))
+        f = self.font(self.u(24))
+        lines = t.get("lines", [])[-14:]
+        for i, line in enumerate(lines):
+            d.text((x0 + self.u(50), y0 + self.u(124) + i * self.u(34)), self.fit(d, line, f, w - self.u(100)), font=f, fill=(200, 204, 196))
+        d.text((x0 + self.u(50), y0 + h - self.u(110)), state, font=self.font(self.u(28), True), fill=col)
+        if t.get("done"):
+            d.text((x0 + self.u(50), y0 + h - self.u(62)), "A or B  Back to Settings", font=self.font(self.u(24)), fill=DIM)
+
+    def log_rows(self):
+        return max(5, (self.H - self.u(360)) // self.u(32))
+
+    def draw_log(self, im, d):
+        self.header(im, d, "Last launch's log")
+        f = self.font(self.u(22))
+        rows = self.log_rows()
+        for i, line in enumerate(self.log_lines[self.log_top:self.log_top + rows]):
+            d.text((self.u(90), self.u(190) + i * self.u(32)), self.fit(d, line, f, self.W - self.u(180)), font=f, fill=(205, 208, 200))
+        shown = f"lines {self.log_top + 1}–{min(len(self.log_lines), self.log_top + rows)} of {len(self.log_lines)}"
+        d.text((self.W - self.u(90), self.u(150)), shown, font=self.font(self.u(22)), fill=DIM, anchor="rm")
+        self.footer(d, [("↕", "Scroll", (120, 130, 110)), ("B", "Back", (200, 70, 60))])
+
+
+# ---------- controller: straight from /dev/input ----------
+EV_KEY, EV_ABS = 1, 3
+EVENT = struct.Struct("llHHi")
+PAD_BUTTONS = {304: "ok", 305: "back", 544: "up", 545: "down", 546: "left", 547: "right",
+               # some pads: A/B as BTN_A/BTN_B under other names, Start = ok, Select = back
+               315: "ok"}
+ABS_X, ABS_Y, ABS_HAT0X, ABS_HAT0Y = 0, 1, 16, 17
+
+
+def absinfo(fd, axis):
+    try:
+        import fcntl
+        buf = bytearray(24)
+        fcntl.ioctl(fd, 0x80184540 + axis, buf)
+        _, lo, hi = struct.unpack_from("iii", buf)
+        return lo, hi
+    except Exception:
+        return None
+
+
+class Pads:
+    """Gamepads' buttons, D-pads and left sticks as up/down/left/right/ok/back."""
+
+    def __init__(self):
+        self.devs = {}        # path -> fd
+        self.ranges = {}      # (fd, axis) -> (lo, hi)
+        self.stick = {}       # (fd, axis) -> -1/0/1
+        self.last_scan = 0
+        self.holding = {}     # source -> direction held (D-pad button, hat or stick)
+        self.held_since, self.last_repeat, self.held_dir = 0, 0, None
+
+    def scan(self):
+        if time.monotonic() - self.last_scan < 2:
+            return
+        self.last_scan = time.monotonic()
+        for p in glob.glob(os.path.join(INPUT, "event*")):
+            if p in self.devs:
+                continue
+            try:
+                fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                self.devs[p] = None
+                continue
+            self.devs[p] = fd
+            for a in (ABS_X, ABS_Y):
+                r = absinfo(fd, a)
+                if r and r[1] > r[0]:
+                    self.ranges[(fd, a)] = r
+
+    def read(self):
+        """Buttons pressed since the last call."""
+        self.scan()
+        fds = [fd for fd in self.devs.values() if fd is not None]
+        out = []
+        if not fds:
+            return out
+        try:
+            ready, _, _ = select.select(fds, [], [], 0)
+        except (OSError, ValueError):
+            return out
+        for fd in ready:
+            try:
+                data = os.read(fd, EVENT.size * 64)
+            except OSError:
+                for p, f in list(self.devs.items()):
+                    if f == fd:
+                        del self.devs[p]
+                continue
+            for i in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _, _, typ, code, value = EVENT.unpack_from(data, i)
+                if typ == EV_KEY and code in PAD_BUTTONS and value == 1:
+                    out.append(PAD_BUTTONS[code])
+                    if PAD_BUTTONS[code] in ("up", "down", "left", "right"):
+                        self.holding[(fd, code)] = PAD_BUTTONS[code]
+                elif typ == EV_KEY and code in PAD_BUTTONS and value == 0:
+                    self.holding.pop((fd, code), None)
+                elif typ == EV_ABS and code in (ABS_HAT0X, ABS_HAT0Y):
+                    if value != 0:
+                        d_ = {(ABS_HAT0Y, -1): "up", (ABS_HAT0Y, 1): "down",
+                              (ABS_HAT0X, -1): "left", (ABS_HAT0X, 1): "right"}[(code, 1 if value > 0 else -1)]
+                        out.append(d_)
+                        self.holding[(fd, code)] = d_
+                    else:
+                        self.holding.pop((fd, code), None)
+                elif typ == EV_ABS and (fd, code) in self.ranges:
+                    lo, hi = self.ranges[(fd, code)]
+                    mid, half = (lo + hi) / 2, (hi - lo) / 2
+                    pos = -1 if value < mid - half * 0.6 else 1 if value > mid + half * 0.6 else 0
+                    if pos != self.stick.get((fd, code), 0) and pos != 0:
+                        d_ = {(ABS_Y, -1): "up", (ABS_Y, 1): "down", (ABS_X, -1): "left", (ABS_X, 1): "right"}[(code, pos)]
+                        out.append(d_)
+                        self.holding[(fd, code)] = d_
+                    elif pos == 0:
+                        self.holding.pop((fd, code), None)
+                    self.stick[(fd, code)] = pos
+        return [o for o in out if o] + self.repeat(bool(out))
+
+    def repeat(self, fresh):
+        """A direction held down repeats, as a held arrow key does."""
+        now = time.monotonic()
+        d_ = next(iter(self.holding.values()), None)
+        if d_ != self.held_dir or fresh:
+            self.held_dir, self.held_since, self.last_repeat = d_, now, now
+            return []
+        if d_ and now - self.held_since > 0.4 and now - self.last_repeat > 0.11:
+            self.last_repeat = now
+            return [d_]
+        return []
+
+
+# ---------- testing: each screen as a picture ----------
+def shots(outdir, size=(1920, 1080)):
+    os.makedirs(outdir, exist_ok=True)
+    a = App(size)
+    time.sleep(0.5)   # let the app check finish first, so the line below stays
+    a.app_status = "NVIDIA's GeForce NOW app is installed (2.0.80, runtime 26.08)."
+    a.draw().save(os.path.join(outdir, "1-main.png"))
+    a.press("down"); a.press("down"); a.press("down")
+    a.draw().save(os.path.join(outdir, "2-main-moved.png"))
+    a.sel = 0
+    a.press("ok")
+    a.press("down")
+    a.draw().save(os.path.join(outdir, "3-game-list.png"))
+    a.screen = "main"
+    a.task = {"title": "Updating the game list", "lines": ["Reading your GeForce NOW library...", "42 games in your library.",
+              "Pictures: 38 new", "3D boxes: 42 made"], "done": True, "ok": True, "start": time.time()}
+    a.screen = "task"
+    a.draw().save(os.path.join(outdir, "4-task.png"))
+    a.screen = "main"
+    a.open_log()
+    a.draw().save(os.path.join(outdir, "5-log.png"))
+
+
+# ---------- on screen ----------
+def main():
+    if "--shot" in sys.argv:
+        shots(sys.argv[sys.argv.index("--shot") + 1])
+        return 0
+    os.environ.setdefault("DISPLAY", ":0")
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    try:
+        import pygame
+    except Exception:
+        print("pygame isn't here", file=sys.stderr)
+        return 3
+    try:
+        pygame.display.init()
+        info = pygame.display.Info()
+        size = (info.current_w or 1920, info.current_h or 1080)
+        screen = pygame.display.set_mode(size, pygame.FULLSCREEN | pygame.NOFRAME)
+        pygame.display.set_caption("GeForce NOW Settings")
+        pygame.mouse.set_visible(False)
+    except Exception as e:
+        print(f"no screen for pygame: {e}", file=sys.stderr)
+        return 3
+    app = App(screen.get_size())
+    pads = Pads()
+    keys = {pygame.K_UP: "up", pygame.K_DOWN: "down", pygame.K_LEFT: "left", pygame.K_RIGHT: "right",
+            pygame.K_RETURN: "ok", pygame.K_KP_ENTER: "ok", pygame.K_SPACE: "ok",
+            pygame.K_ESCAPE: "back", pygame.K_BACKSPACE: "back", pygame.K_q: "back"}
+    pygame.key.set_repeat(400, 90)
+    clock = pygame.time.Clock()
+    started = time.monotonic()
+    while not app.quit:
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:
+                app.quit = True
+            elif ev.type == pygame.KEYDOWN and ev.key in keys:
+                app.press(keys[ev.key])
+        # the controller (ignoring the press that opened Settings from EmulationStation)
+        for b in pads.read():
+            if time.monotonic() - started > 0.6:
+                app.press(b)
+        if app.screen == "task" and not (app.task or {}).get("done"):
+            app.dirty = True          # the turning dots
+        if app.dirty:
+            im = app.draw()
+            screen.blit(pygame.image.frombuffer(im.tobytes(), im.size, "RGB"), (0, 0))
+            pygame.display.flip()
+        clock.tick(30)
+    pygame.quit()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

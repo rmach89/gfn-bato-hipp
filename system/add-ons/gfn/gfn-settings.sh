@@ -1,6 +1,8 @@
 #!/bin/bash
-# GeForce NOW Settings (F1 > Applications > GeForce NOW Settings): a small
-# menu in a terminal window for the add-on's own settings. The stream itself
+# GeForce NOW Settings (F1 > Applications > GeForce NOW Settings, and in
+# EmulationStation's GeForce NOW list): the add-on's own settings. It opens
+# gfn-settings-ui.py, a fullscreen menu for the controller and the keyboard;
+# this text menu is what's left where that can't open (no pygame). The stream itself
 # (resolution, frame rate...) is set in NVIDIA's app, in its Settings.
 #   gfn-settings.sh             the menu (in this terminal)
 #   gfn-settings.sh --window    open it in a terminal window (the F1 shortcut)
@@ -12,6 +14,11 @@ TITLE="GeForce NOW Settings"
 
 if [ "$1" = "--window" ] || [ "$1" = "--fullscreen" ]; then
     export DISPLAY="${DISPLAY:-:0}"
+    # the fullscreen menu (controller and keyboard); 3 = it can't open here
+    python3 "$FILES/gfn-settings-ui.py" 2>>/userdata/system/logs/gfn-settings.log
+    rc=$?
+    [ "$rc" -ne 3 ] && exit "$rc"
+    echo "$(date): settings: the fullscreen menu couldn't open; the text menu instead" >> /userdata/system/logs/gfn-settings.log
     for t in xterm lxterminal xfce4-terminal; do
         command -v $t >/dev/null 2>&1 || continue
         case $t in
