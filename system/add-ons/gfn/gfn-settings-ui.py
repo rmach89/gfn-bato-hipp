@@ -170,6 +170,9 @@ class App:
             Item("Close the app with View + Menu", ("On (hold %s s)" % c.get("exit_hold_seconds", 2)) if on("exit_combo") else "Off",
                  "Hold View + Menu (Select + Start) to close NVIDIA's app and come back here.",
                  lambda: self.toggle("exit_combo"), "toggle"),
+            Item("SteamGridDB key (more game art)", "Set" if str(c.get("steamgriddb_api_key") or "").strip() else "Not set",
+                 "Fan-made covers, logos and backgrounds for games NVIDIA has no pictures for. Free key: steamgriddb.com > Preferences > API.",
+                 self.open_key, "choose"),
             Item("Show Settings in the game list", "On" if on("settings_in_list") else "Off",
                  "GeForce NOW Settings as the second entry in the GeForce NOW list.",
                  self.toggle_settings_entry, "toggle"),
@@ -232,6 +235,52 @@ class App:
     def close(self):
         self.quit = True
 
+    # --- the SteamGridDB key: typed on a keyboard or picked on screen ---
+    KEYS = ["1234567890", "abcdefghij", "klmnopqrst", "uvwxyz"]
+    KEY_ACTIONS = ["Delete", "Clear", "Save", "Cancel"]
+
+    def open_key(self):
+        self.key_text = str(cfg().get("steamgriddb_api_key") or "").strip()
+        self.key_row, self.key_col = 0, 0
+        self.screen = "key"
+
+    def type_char(self, ch):
+        if self.screen == "key" and ch.isalnum() and len(self.key_text) < 64:
+            self.key_text += ch
+            self.dirty = True
+
+    def key_rows(self):
+        return [list(r) for r in self.KEYS] + [self.KEY_ACTIONS]
+
+    def key_do(self, what):
+        if what == "Delete":
+            self.key_text = self.key_text[:-1]
+        elif what == "Clear":
+            self.key_text = ""
+        elif what == "Cancel":
+            self.screen = "main"
+        elif what == "Save":
+            self.save_key()
+        else:
+            self.type_char(what)
+
+    def save_key(self):
+        key = self.key_text.strip()
+        set_cfg("steamgriddb_api_key", key)
+        self._then_update = False
+        if not key:
+            self.screen = "main"
+            return
+
+        def after():
+            # a good key: the list again, now with SteamGridDB's pictures
+            self._then_update = bool(self.task.get("ok")) and str(cfg().get("game_list", "library")) != "off"
+            if self._then_update:
+                self.task["lines"].append("A: update the game list now, with SteamGridDB's pictures.")
+        check = ("import sys; sys.path.insert(0, sys.argv[1]); import sgdb; "
+                 "ok, w = sgdb.check_key(sys.argv[2]); print(w); sys.exit(0 if ok else 1)")
+        self.run_task("Checking the SteamGridDB key", [sys.executable, "-c", check, FILES, key], after=after)
+
     # --- buttons: up, down, left, right, ok, back ---
     def press(self, b):
         self.dirty = True
@@ -258,9 +307,33 @@ class App:
                 self.update_list(k)
             elif b == "back":
                 self.screen = "main"
+        elif self.screen == "key":
+            rows = self.key_rows()
+            if b == "up":
+                self.key_row = (self.key_row - 1) % len(rows)
+            elif b == "down":
+                self.key_row = (self.key_row + 1) % len(rows)
+            elif b == "left":
+                self.key_col -= 1
+            elif b == "right":
+                self.key_col += 1
+            elif b == "ok":
+                row = rows[self.key_row]
+                self.key_do(row[min(self.key_col, len(row) - 1) % len(row)])
+            elif b == "delete":
+                self.key_do("Delete")
+            elif b == "save":
+                self.key_do("Save")
+            elif b == "back":
+                self.screen = "main"
+            row = rows[self.key_row]
+            self.key_col = min(max(self.key_col, 0), len(row) - 1) if b in ("up", "down") else self.key_col % len(row)
         elif self.screen == "task":
             if self.task and self.task["done"] and b in ("ok", "back"):
                 self.screen = "main"
+                if getattr(self, "_then_update", False):
+                    self._then_update = False
+                    self.update_list()
         elif self.screen == "log":
             rows = self.log_rows()
             if b == "up":
@@ -373,6 +446,8 @@ class App:
             if self.screen == "choose":
                 self.draw_choose(im)
                 d = ImageDraw.Draw(im)
+            elif self.screen == "key":
+                self.draw_key(im)
             elif self.screen == "task":
                 self.draw_task(im)
         self.dirty = False
@@ -397,7 +472,7 @@ class App:
                 d.rounded_rectangle((left, y + self.u(4), left + self.u(8), y + row - self.u(4)), radius=self.u(4), fill=GREEN)
             d.text((left + self.u(34), y + row // 2), it.label, font=fl, fill=TEXT if sel or True else DIM, anchor="lm")
             if it.value is not None:
-                col = GREEN if it.value.startswith("On") or it.kind == "choose" else DIM
+                col = GREEN if it.value.startswith("On") or (it.kind == "choose" and it.value != "Not set") else DIM
                 val = it.value + ("   ›" if it.kind == "choose" else "")
                 d.text((right - self.u(34), y + row // 2), val, font=fv, fill=col, anchor="rm")
             elif it.kind == "action" and sel:
@@ -439,6 +514,40 @@ class App:
                    font=self.font(self.u(22)), fill=DIM)
         d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Choose (the list updates)      B  Back",
                font=self.font(self.u(24)), fill=DIM)
+
+    def draw_key(self, im):
+        w, h = self.u(1240), self.u(800)
+        d, x0, y0 = self.panel(im, w, h)
+        d.text((x0 + self.u(50), y0 + self.u(40)), "SteamGridDB key", font=self.font(self.u(40), True), fill=TEXT)
+        d.text((x0 + self.u(50), y0 + self.u(100)), "Free: make an account on steamgriddb.com, then Preferences > API.",
+               font=self.font(self.u(23)), fill=DIM)
+        # the key so far (shown whole while typing: it's on your own screen)
+        fx0, fy0 = x0 + self.u(50), y0 + self.u(150)
+        d.rounded_rectangle((fx0, fy0, x0 + w - self.u(50), fy0 + self.u(70)), radius=self.u(10), fill=(12, 14, 10),
+                            outline=GREEN, width=self.u(2))
+        shown = self.key_text if self.key_text else "(no key)"
+        f = self.font(self.u(30), True)
+        d.text((fx0 + self.u(20), fy0 + self.u(35)), self.fit(d, shown, f, w - self.u(160)) + ("▏" if self.key_text else ""),
+               font=f, fill=TEXT if self.key_text else DIM, anchor="lm")
+        d.text((x0 + w - self.u(70), fy0 + self.u(35)), f"{len(self.key_text)}", font=self.font(self.u(22)), fill=DIM, anchor="rm")
+        rows = self.key_rows()
+        ky = fy0 + self.u(100)
+        cell = self.u(100)
+        gap = self.u(10)
+        for r, row in enumerate(rows):
+            n = len(row)
+            cw = cell if r < len(rows) - 1 else (w - self.u(100) - gap * (n - 1)) // n
+            for i, ch in enumerate(row):
+                x = x0 + self.u(50) + i * (cw + gap)
+                y = ky + r * (self.u(80) + gap)
+                sel = r == self.key_row and i == min(self.key_col, n - 1)
+                d.rounded_rectangle((x, y, x + cw, y + self.u(80)), radius=self.u(8),
+                                    fill=GREEN if sel else (34, 40, 28))
+                d.text((x + cw // 2, y + self.u(40)), ch, font=self.font(self.u(30 if len(ch) == 1 else 26), True),
+                       fill=BG if sel else TEXT, anchor="mm")
+        d.text((x0 + self.u(50), y0 + h - self.u(52)),
+               "A  Type / choose     B  Back        Keyboard: type or paste, Backspace, Enter saves, Esc",
+               font=self.font(self.u(22)), fill=DIM)
 
     def draw_task(self, im):
         w, h = self.u(1300), self.u(700)
@@ -609,6 +718,9 @@ def shots(outdir, size=(1920, 1080)):
     a.screen = "task"
     a.draw().save(os.path.join(outdir, "4-task.png"))
     a.screen = "main"
+    a.open_key(); a.key_text = "3f9c2a71e0b84d"; a.key_row, a.key_col = 1, 3
+    a.draw().save(os.path.join(outdir, "6-key.png"))
+    a.screen = "main"
     a.open_log()
     a.draw().save(os.path.join(outdir, "5-log.png"))
 
@@ -647,6 +759,18 @@ def main():
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 app.quit = True
+            elif ev.type == pygame.KEYDOWN and app.screen == "key" and ev.key in (pygame.K_BACKSPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                app.press("delete" if ev.key == pygame.K_BACKSPACE else "save")
+            elif ev.type == pygame.KEYDOWN and app.screen == "key" and ev.key == pygame.K_v and (ev.mod & pygame.KMOD_CTRL):
+                try:   # paste
+                    pygame.scrap.init()
+                    got = pygame.scrap.get(pygame.SCRAP_TEXT) or b""
+                    for ch in got.decode("utf-8", "ignore").strip():
+                        app.type_char(ch)
+                except Exception:
+                    pass
+            elif ev.type == pygame.KEYDOWN and app.screen == "key" and ev.unicode and ev.unicode.isalnum():
+                app.type_char(ev.unicode)
             elif ev.type == pygame.KEYDOWN and ev.key in keys:
                 app.press(keys[ev.key])
         # the controller (ignoring the press that opened Settings from EmulationStation)

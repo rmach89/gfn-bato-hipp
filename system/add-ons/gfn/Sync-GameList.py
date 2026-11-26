@@ -44,6 +44,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import launchbox
+import sgdb
 
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 ROMS = os.environ.get("GFN_ROMS", "/userdata/roms/gfn")
@@ -92,7 +93,7 @@ OUR_PICTURE = re.compile(r"^(\d+)-(image|cover|fanart|marquee|spine|box3d)\.(jpg
 BOX_VERSION_FALLBACK = 1
 # which source comes first for each picture; when this changes, the pictures
 # already here are fetched again (2: NVIDIA, then Steam, then LaunchBox)
-PICTURE_ORDER = 2
+PICTURE_ORDER = 3
 
 
 # ---------- small helpers ----------
@@ -529,16 +530,19 @@ def fetch_image(job):
     return ""
 
 
-def picture_jobs(games, want3d, light):
-    """What to download for each game, NVIDIA's pictures first, then Steam's,
-    then LaunchBox's (each list is tried in order; the first that works is kept):
-      picture (the list's thumbnail): NVIDIA's key art, then LaunchBox's
-      cover for the 3D box: NVIDIA's box art, then NVIDIA's key art, then
-        Steam's tall cover, then LaunchBox's box scan
+def picture_jobs(games, want3d, light, sg=None):
+    """What to download for each game: NVIDIA's pictures first, then
+    SteamGridDB's (with an API key), then LaunchBox's. Each list is tried in
+    order; the first that works is kept:
+      picture (the list's thumbnail): NVIDIA's key art, SteamGridDB's hero,
+        LaunchBox's fanart or box
+      cover for the 3D box: NVIDIA's box art or key art, SteamGridDB's tall
+        grid, Steam's tall cover (no key needed), LaunchBox's box scan
       spine for the 3D box: LaunchBox's spine scan (the only source of spines)
-      logo (marquee): NVIDIA's game logo, then LaunchBox's clear logo
-      background: NVIDIA's hero picture, then LaunchBox's fanart (not with
-        every game listed, to save space)"""
+      logo (marquee): NVIDIA's game logo, SteamGridDB's logo, LaunchBox's
+      background: NVIDIA's hero picture, SteamGridDB's hero, LaunchBox's
+        fanart (not with every game listed, to save space)
+    SteamGridDB is asked about a game only when NVIDIA lacks one of these."""
     free_mb = shutil.disk_usage(ROMS).free // (1024 * 1024)
     lbu = launchbox.image_url
     jobs = []
@@ -548,19 +552,24 @@ def picture_jobs(games, want3d, light):
         nv = lambda *kinds: [im[x] for x in kinds if im.get(x)]
         lb = lambda *kinds: [lbu(lbi[x]) for x in kinds if lbi.get(x)]
         steam = [u.format(id=g["steam"]) for u in STEAM_ART] if g.get("steam") else []
-        key = nv("KEY_ART", "TV_BANNER", "GAME_BOX_ART") + lb("fanart", "box")
+        lacks = (not nv("KEY_ART", "TV_BANNER", "GAME_BOX_ART") or not nv("GAME_LOGO")
+                 or (want3d and not nv("GAME_BOX_ART", "KEY_ART", "TV_BANNER"))
+                 or (not light and not nv("HERO_IMAGE")))
+        art = sg.art(k, g.get("title"), g.get("steam")) if sg and sg.on() and lacks else {}
+        sga = lambda kind: [art[kind]] if art.get(kind) else []
+        key = nv("KEY_ART", "TV_BANNER", "GAME_BOX_ART") + sga("hero") + lb("fanart", "box")
         if free_mb > 100 and key:
             jobs.append((key, os.path.join(IMAGES, f"{k}-image")))
-        logo = nv("GAME_LOGO") + lb("logo")
+        logo = nv("GAME_LOGO") + sga("logo") + lb("logo")
         if free_mb > 100 and logo:
             jobs.append((logo, os.path.join(IMAGES, f"{k}-marquee")))
         if want3d and free_mb > 200:
-            tall = nv("GAME_BOX_ART", "KEY_ART", "TV_BANNER") + steam + lb("box")
+            tall = nv("GAME_BOX_ART", "KEY_ART", "TV_BANNER") + sga("grid") + steam + lb("box")
             if tall:
                 jobs.append((tall, os.path.join(IMAGES, f"{k}-cover")))
             if lbi.get("spine"):
                 jobs.append((lb("spine"), os.path.join(IMAGES, f"{k}-spine")))
-        back = nv("HERO_IMAGE") + lb("fanart")
+        back = nv("HERO_IMAGE") + sga("hero") + lb("fanart")
         if not light and free_mb > 400 and back:
             jobs.append((back, os.path.join(IMAGES, f"{k}-fanart")))
     return jobs
@@ -979,15 +988,23 @@ def main():
     open(CHANGED, "w").write(mode + "\n")
     reload_es()
 
-    if state.get("picture_order") != PICTURE_ORDER:
+    sg = sgdb.SGDB(FILES, c, log)
+    # a new art order, or SteamGridDB just turned on (a key set): pictures again
+    order = f"{PICTURE_ORDER}{'+sgdb' if sg.on() else ''}"
+    if state.get("picture_order") != order:
         for f in os.listdir(IMAGES):
             if re.match(r"^\d+-(image|cover|marquee|fanart|spine)\.", f):
                 try:
                     os.remove(os.path.join(IMAGES, f))
                 except OSError:
                     pass
-        state["picture_order"] = PICTURE_ORDER
-    jobs = picture_jobs(games, want3d, light=(mode == "all"))
+        state["picture_order"] = order
+    if sg.on():
+        log("Asking SteamGridDB for the pictures NVIDIA doesn't have...")
+    jobs = picture_jobs(games, want3d, light=(mode == "all"), sg=sg)
+    if sg.on():
+        sg.save()
+        log(f"  SteamGridDB: {sg.calls} lookups")
     if jobs:
         log(f"Getting the pictures ({len(jobs)})...")
     with ThreadPoolExecutor(8) as pool:

@@ -58,7 +58,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -70,7 +70,7 @@ fi
 mkdir -p "$ES" "$ROMS/images" || { echo "Install failed: could not create folders."; exit 1; }
 
 # strip any Windows line endings picked up while copying, then set permissions
-for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js; do
+for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js; do
     tr -d '\r' < "$FILES/$f" > "$FILES/$f.tmp" && mv "$FILES/$f.tmp" "$FILES/$f"
 done
 chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Setup-App.sh" "$FILES/Exit-Watcher.py" "$FILES/Signin-Helper.sh" "$FILES/Open-Link-Service.py" "$FILES/sandbox/open-link" "$FILES/Signin-Window.sh" "$FILES/Signin-Engine.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"

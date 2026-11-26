@@ -42,7 +42,8 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
   - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
 - **LaunchBox Games Database**: real box art, clear logos (EmulationStation's marquee), release dates, community ratings, player counts and ESRB ratings (E and E10+ games are marked kid-friendly). LaunchBox publishes its whole database as one daily file; the add-on downloads it every two weeks, keeps only the GeForce NOW games from it (a small `launchbox-index.json`), and deletes the download. Turn it off with `"launchbox": false`.
 - **3D game boxes**: a black case with the GeForce NOW header and green line on top, and a badge in the bottom-left corner for the store the game plays from, in the same style as Xbox Cloud Gaming's control badges: Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos (the store's name for any other).
-  - **Cover art order:** NVIDIA's own art first, then Steam's tall cover, then LaunchBox's box scan. Wide art is shown whole over a blurred copy of itself.
+  - **Art order:** NVIDIA's own art first, then SteamGridDB's (with a free key, below), then LaunchBox's. Covers also try Steam's tall cover (no key needed) before LaunchBox. Wide art is shown whole over a blurred copy of itself.
+  - **SteamGridDB (optional):** fan-made covers, logos and backgrounds for the games NVIDIA has no pictures for. Make a free account on steamgriddb.com, copy the key from Preferences > API, and enter it in GeForce NOW Settings > SteamGridDB key (controller on-screen keyboard, or type/paste on a keyboard). It's checked when saved, and the list is updated with the new pictures. SteamGridDB is only asked about games missing NVIDIA art, and answers are kept 30 days.
   - **Spine:** LaunchBox's spine scan when it has one, else a black spine with the game's name.
   - **GeForce NOW stays on top:** a cover or spine that comes with another banner across its top (an Xbox or PC band, say) gets that band replaced by the GeForce NOW header.
 - **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
@@ -126,6 +127,7 @@ F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), 
 | `game_list_refresh_days` | how often NVIDIA's catalog is fetched again for `all` and the free-to-play games (3) |
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
+| `steamgriddb_api_key` | your free SteamGridDB key (empty = SteamGridDB not used) |
 | `settings_in_list` | GeForce NOW Settings as the second entry in EmulationStation's GeForce NOW list, under GeForce NOW itself (`true`) or not (`false`); also in GeForce NOW Settings |
 | `display` | `auto` (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), `wayland` or `x11` |
 | `runtime` | `latest`: NVIDIA's app runs on the newest `org.freedesktop.Platform` on Flathub (26.08 today), installed with its graphics drivers and checked weekly; a branch such as `26.08`; or `app` for the one NVIDIA's app asks for (24.08, no longer updated) |

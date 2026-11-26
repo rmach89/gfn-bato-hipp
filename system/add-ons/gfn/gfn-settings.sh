@@ -70,7 +70,7 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"; sil="$(get settings_in_list true)"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
     if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready, Electron $(python3 "$FILES/Signin-Engine.py" --version 2>/dev/null)"
     elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="its engine isn't here and downloading is off"
     elif [ -x /userdata/system/add-ons/xcloud/runtime/electron ] || [ -x /userdata/system/add-ons/luna/runtime/electron ] || command -v electron >/dev/null 2>&1; then eng="uses the Electron already here the next time it's needed (nothing to download)"
@@ -92,6 +92,7 @@ while true; do
    7  Update the sign-in window's engine
    8  Show the last launch's log
    9  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
+  10  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -123,6 +124,14 @@ MENU
         9)
             if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
             python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
+            ;;
+        10)
+            echo "A free key: steamgriddb.com > Preferences > API. Empty = no key."
+            read -r -p "SteamGridDB key: " k
+            k="$(echo "$k" | tr -cd 'A-Za-z0-9')"
+            set_value steamgriddb_api_key "\"$k\""
+            [ -n "$k" ] && python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import sgdb; print(sgdb.check_key(sys.argv[2])[1])" "$FILES" "$k"
+            read -r -p "Enter to go on..." _
             ;;
         q|Q) exit 0 ;;
     esac
