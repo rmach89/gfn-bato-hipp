@@ -64,7 +64,6 @@ body:
       label: How it was installed
       options:
         - The one-line install (curl ... install.sh | bash)
-        - Another branch (GFN_BRANCH=...)
   - type: textarea
     id: logs
     attributes:
