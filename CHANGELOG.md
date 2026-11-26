@@ -13,6 +13,7 @@ First version, built from the Xbox Cloud Gaming and Amazon Luna add-ons. Unlike 
 - 3D game boxes in GeForce NOW green, with a badge for the store each game plays from (Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos, the name for others). Art order: NVIDIA's first, then Steam's tall covers, then LaunchBox. LaunchBox spine scans are used when they exist; any other banner on a cover or spine top is replaced by the GeForce NOW header.
 - Hold View + Menu (Select + Start) for 2 seconds to close NVIDIA's app.
 - No web browser is used or installed.
+- SteamGridDB for game art NVIDIA doesn't have (optional free key, set in Settings): NVIDIA first, then SteamGridDB, then LaunchBox.
 - GeForce NOW Settings in EmulationStation's GeForce NOW list, right under GeForce NOW and above the games (opens fullscreen; can be turned off in Settings). Launch Single Game still starts GeForce NOW itself.
 - GeForce NOW Settings is a fullscreen menu for the controller (D-pad or stick, A, B) and the keyboard (arrows, Enter, Esc), from F1 and from the game list; the text menu is left only where it can't open.
 - NVIDIA's app runs on the newest Freedesktop runtime on Flathub (26.08 today, checked weekly) instead of the 24.08 it asks for, which is no longer updated.

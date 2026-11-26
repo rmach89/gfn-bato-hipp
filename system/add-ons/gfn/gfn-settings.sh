@@ -70,7 +70,7 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
     case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
     cat <<MENU
@@ -86,6 +86,7 @@ while true; do
    5  Update NVIDIA's GeForce NOW app
    6  Show the last launch's log
    7  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
+   8  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
    q  Quit
 
    Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
@@ -115,6 +116,14 @@ MENU
         7)
             if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
             python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
+            ;;
+        8)
+            echo "A free key: steamgriddb.com > Preferences > API. Empty = no key."
+            read -r -p "SteamGridDB key: " k
+            k="$(echo "$k" | tr -cd 'A-Za-z0-9')"
+            set_value steamgriddb_api_key "\"$k\""
+            [ -n "$k" ] && python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import sgdb; print(sgdb.check_key(sys.argv[2])[1])" "$FILES" "$k"
+            read -r -p "Enter to go on..." _
             ;;
         q|Q) exit 0 ;;
     esac
