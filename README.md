@@ -162,3 +162,7 @@ F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/a
 - The direct-launch option and where the app keeps its library pages were documented by the community projects [GFN Sync](https://github.com/supernebuleux/GFNOW-SYNC) and [Klay](https://github.com/gshipley/Klay); the public catalog address and the plain list of supported games are NVIDIA's own. No code was copied from them.
 - Box art, logos and game details from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), made by the LaunchBox community.
 - Built from the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons: Launch Single Game, the return to the carousel, the theme art and service, and the 3D boxes.
+
+## License
+
+MIT: see [LICENSE](LICENSE). This covers the add-on itself. NVIDIA's GeForce NOW app, the GeForce NOW and NVIDIA names and logos, the store logos, and art from NVIDIA, Steam, SteamGridDB and LaunchBox belong to their owners and aren't covered by it.
