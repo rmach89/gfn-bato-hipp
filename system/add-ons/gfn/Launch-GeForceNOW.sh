@@ -141,8 +141,22 @@ fi
 # wants a web browser. Its "browser" here is sandbox/open-link, which passes
 # the address out to Open-Link-Service.py (no browser is installed or used).
 # XDG_CURRENT_DESKTOP=X-Generic: xdg-open goes by BROWSER, whatever desktop.
+# A system that opens links itself (a desktop link service, which opens its
+# browser) is left alone: the sign-in goes to its browser.
 chmod +x "$FILES/sandbox/open-link" 2>/dev/null
-FP+=("--filesystem=$FILES/sandbox" "--env=BROWSER=$FILES/sandbox/open-link" "--env=XDG_CURRENT_DESKTOP=X-Generic")
+system_opens_links() {
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
+    command -v dbus-send >/dev/null 2>&1 || return 1
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && return 0
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -q '"org.freedesktop.portal.Desktop"'
+}
+if system_opens_links; then
+    echo "sign-in: this system opens links itself (a browser); it's left to do that"
+else
+    FP+=("--filesystem=$FILES/sandbox" "--env=BROWSER=$FILES/sandbox/open-link" "--env=XDG_CURRENT_DESKTOP=X-Generic")
+fi
 if [ -n "$ROUTE" ]; then
     # straight into the game: the app's own direct-launch option (what its
     # desktop shortcuts use)

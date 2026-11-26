@@ -38,6 +38,9 @@ FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 HANDLER = os.environ.get("GFN_OPEN_LINK_HANDLER", "")
 LOG = os.environ.get("GFN_LOG", "/userdata/system/logs/gfn.log")
 INBOX = os.path.join(FILES, "sandbox", "inbox")
+# left while the app is open when this system opens links itself (a desktop
+# with a browser): the other ways in then leave the sign-in to it
+SYSTEM_OPENS = os.path.join(FILES, "sandbox", ".system-opens-links")
 # NVIDIA's sign-in address, as the app's xdg-open prints it (with its query:
 # this service's own log lines stop at the "?", so they never match)
 SIGNIN_RE = re.compile(r"https://[A-Za-z0-9.-]*nvidia\.com/[^\s'\"<>?]*(?:authorize|oauth|o-auth|login)[^\s'\"<>?]*\?[^\s'\"<>]+")
@@ -385,6 +388,10 @@ def serve(bus, app_pid):
 def main():
     app_pid = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     os.makedirs(INBOX, exist_ok=True)
+    try:
+        os.remove(SYSTEM_OPENS)
+    except OSError:
+        pass
     for n in os.listdir(INBOX):   # anything left from before is stale
         try:
             os.remove(os.path.join(INBOX, n))
@@ -400,7 +407,8 @@ def main():
             got = bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                            "su", (NAME, 4))
             if not got or got[0] != 1:
-                log("this system already has a service for opening links; it's left to do that")
+                log("this system opens links itself (a browser): NVIDIA's sign-in is left to it")
+                open(SYSTEM_OPENS, "w").close()
                 bus = None
         except OSError as e:
             log(f"couldn't reach the session bus ({e})")

@@ -53,7 +53,10 @@ while kill -0 "$PID" 2>/dev/null; do
         [ "$size" -lt "$start_size" ] && start_size=0   # the app started a new log
         url="$(tail -c +$((start_size + 1)) "$CONSOLE" 2>/dev/null \
                | grep -oE 'https://[A-Za-z0-9.-]*nvidia\.com/[^"'"'"' <>]*(o-auth|oauth|authorize|login)[^"'"'"' <>]*' | tail -n1)"
-        if [ -n "$url" ] && [ "$url" != "$last" ]; then
+        # a system that opens links itself (a browser) has the sign-in already
+        if [ -n "$url" ] && [ "$url" != "$last" ] && [ -f /userdata/system/add-ons/gfn/sandbox/.system-opens-links ]; then
+            last="$url"
+        elif [ -n "$url" ] && [ "$url" != "$last" ]; then
             last="$url"
             open_url "$url"
         fi
