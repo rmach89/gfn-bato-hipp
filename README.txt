@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.
 It downloads the add-on straight from this repository, installs it, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel. There are no zip files to download.
 
 - **Updating:** run the same line again. Your settings are kept. A copy already installed also checks this repository for a newer version and offers it.
-- **This branch (the sign-in window):** `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/signin-window/install.sh | bash`. The line with `main` goes back to the version without it.
+- **This branch (the sign-in window):** `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/signin-window/install.sh | bash`. The line with `main` goes back to the version without it.
 
 ### How it hooks into Batocera and HippOS
 
