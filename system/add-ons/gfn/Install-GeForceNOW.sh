@@ -221,7 +221,7 @@ THEME_DIRS=("$THEMES"/* /userdata/themes/*)
 if [ "$OS" = hippos ]; then
     # system themes are read-only for the HippOS user and replaced by updates
     THEME_DIRS=(/userdata/themes/*)
-    echo "HippOS: themes in /userdata/themes get the carousel art here; HippOS's built-in theme is handled below."
+    echo "HippOS: themes in /userdata/themes get the carousel art here; HippOS's built-in themes are handled below."
 fi
 for theme in "${THEME_DIRS[@]}"; do
     [ -d "$theme" ] || continue
@@ -260,7 +260,10 @@ for theme in "${THEME_DIRS[@]}"; do
 done
 echo "Copied the carousel logo (and background, where the theme has them) into $count theme(s)."
 
-# --- HippOS: the logo in its built-in theme (es-theme-hippos-minimal) ---
+# --- HippOS: the logo in its built-in themes, except its main one ---
+# HippOS's main theme (es-theme-hippos, the default) ships the GeForce NOW
+# logo itself: the add-on never touches it. Its other built-in themes
+# (es-theme-hippos-minimal...) get the add-on's logo, as below.
 # Built-in themes are in HippOS's system area: only root can write there,
 # and every HippOS update replaces it. HippOS lets its user run sudo without
 # a password, so the logo goes in with "sudo -n" (never asks; skipped if it
@@ -268,6 +271,7 @@ echo "Copied the carousel logo (and background, where the theme has them) into $
 # an update. The theme shows each system's art/<system>.svg, or .png when
 # there's no .svg, tinted with its colour: the logo is gfn.png in white
 # (gfn-hippos.png), so it comes out in the theme's colour.
+HIPPOS_MAIN_THEME="${GFN_HIPPOS_MAIN_THEME:-es-theme-hippos}"
 HIPPOS_LIST="$FILES/hippos-theme-files.txt"
 HIPPOS_START="$ES/scripts/start/gfn-theme-logo.sh"
 if [ "$OS" = hippos ]; then
@@ -281,10 +285,19 @@ if [ "$OS" = hippos ]; then
     # what we placed last time (to tell our copies from a logo HippOS ships)
     HIPPOS_PREV="$(cat "$HIPPOS_LIST" 2>/dev/null)"
     : > "$HIPPOS_LIST"
+    # an older version put our logo in the main theme too: take our copy out
+    # (only if it's still exactly ours: HippOS's own logo is never touched)
+    printf '%s\n' "$HIPPOS_PREV" | while IFS=$'\t' read -r dest src; do
+        case "$dest" in "$THEMES/$HIPPOS_MAIN_THEME/"*) ;; *) continue ;; esac
+        [ -e "$dest" ] && [ -f "$src" ] && cmp -s "$src" "$dest" && ! grep -aq "hippos-ships-gfn" "$dest" 2>/dev/null \
+            && sudo -n rm -f "$dest" 2>/dev/null && echo "Took the add-on's logo out of $HIPPOS_MAIN_THEME (HippOS ships its own)."
+    done
     if sudo -n true 2>/dev/null; then
         placed=0
         for theme in "$THEMES"/*; do
             [ -d "$theme/art" ] || continue
+            # HippOS's main theme has its own GeForce NOW logo
+            [ "$(basename "$theme")" = "$HIPPOS_MAIN_THEME" ] && continue
             [ -f "$theme/art/snes.svg" ] || [ -f "$theme/art/snes.png" ] || continue
             src="$FILES/gfn-hippos.png"; dest="$theme/art/gfn.png"
             # a theme that ships its own gfn.svg keeps it (it'd be shown first anyway)
@@ -299,7 +312,7 @@ if [ "$OS" = hippos ]; then
         done
         # a link to the add-on's own script (so an update of the add-on updates it too)
         mkdir -p "$ES/scripts/start" && rm -f "$HIPPOS_START" && ln -s "$FILES/gfn-hippos-logo.sh" "$HIPPOS_START"
-        echo "HippOS: carousel logo placed in $placed built-in theme(s) (with sudo); it's put back after HippOS updates when EmulationStation starts."
+        echo "HippOS: $HIPPOS_MAIN_THEME has its own GeForce NOW logo; the add-on's logo placed in $placed other built-in theme(s) (with sudo), put back after HippOS updates when EmulationStation starts."
     else
         rm -f "$HIPPOS_START"
         echo "HippOS: sudo needs a password here, so the built-in theme shows \"GeForce NOW\" as text (the app works the same)."

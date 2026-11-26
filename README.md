@@ -70,7 +70,7 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 
 Everything goes in `/userdata`: nothing is put in HippOS's system area, so its updates leave the add-on alone.
 
-- **Carousel logo:** HippOS's built-in theme shows each system's logo in one colour, tinted to match the theme. The add-on gives it a one-colour GeForce NOW logo (the eye and the name), placed with HippOS's password-free `sudo` and put back after HippOS updates.
+- **Carousel logo:** HippOS's main theme (es-theme-hippos) ships the GeForce NOW logo itself, and the add-on never touches it. HippOS's other built-in themes (es-theme-hippos-minimal) show each system's logo in one colour, tinted to match the theme: the add-on gives them a one-colour GeForce NOW logo, placed with HippOS's password-free `sudo` and put back after HippOS updates. Themes in `/userdata/themes` get the logo too. A logo HippOS ships is never replaced or removed, not even by the uninstaller.
 - **NVIDIA's app:** installed as a Flatpak for the `hippos` user (`flatpak --user`), the way HippOS installs its own Flatpaks. Flatpak must be on HippOS first (`sudo apt install flatpak`); the installer stops and says so if it isn't. HippOS lists every installed Flatpak in its own Flatpak system, so NVIDIA's app shows up there too; picking it there opens the app without the add-on's extras (View + Menu exit, game list update).
 - **Service:** the `gfn` service is added through `hippos-services` (EmulationStation → Services). HippOS doesn't start services at boot, so the carousel logo is put back by an EmulationStation start script (a link to the add-on's own script) instead.
 - **F1 menu:** the three shortcuts go in the desktop's applications menu.
