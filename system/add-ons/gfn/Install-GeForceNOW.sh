@@ -278,6 +278,8 @@ if [ "$OS" = hippos ]; then
         done < "$HIPPOS_LIST"
     fi
     rm -f "$FILES/gfn.svg"
+    # what we placed last time (to tell our copies from a logo HippOS ships)
+    HIPPOS_PREV="$(cat "$HIPPOS_LIST" 2>/dev/null)"
     : > "$HIPPOS_LIST"
     if sudo -n true 2>/dev/null; then
         placed=0
@@ -287,8 +289,11 @@ if [ "$OS" = hippos ]; then
             src="$FILES/gfn-hippos.png"; dest="$theme/art/gfn.png"
             # a theme that ships its own gfn.svg keeps it (it'd be shown first anyway)
             if [ -e "$theme/art/gfn.svg" ]; then echo "$(basename "$theme") has its own GeForce NOW logo; left as it is."; continue; fi
-            # a theme that ships its own gfn logo keeps it
-            if [ -e "$dest" ] && ! cmp -s "$src" "$dest"; then echo "$(basename "$theme") has its own GeForce NOW logo; left as it is."; continue; fi
+            # a theme that ships its own gfn logo keeps it: HippOS's copy is tagged
+            # "hippos-ships-gfn"; any logo there that we didn't put there is theirs too
+            if [ -e "$dest" ] && { grep -aq "hippos-ships-gfn" "$dest" 2>/dev/null || ! printf '%s\n' "$HIPPOS_PREV" | grep -qF "$dest"$'\t'; }; then
+                echo "$(basename "$theme") ships its own GeForce NOW logo; left as it is."; continue
+            fi
             printf '%s\t%s\n' "$dest" "$src" >> "$HIPPOS_LIST"
             if sudo -n cp -f "$src" "$dest" 2>/dev/null; then placed=$((placed+1)); else echo "Could not place $dest"; fi
         done
@@ -427,7 +432,9 @@ rm -f "$FILES/created-custom-sh" "$FILES/persist-mode"
 # HippOS: our logo in its built-in theme, and the start script that puts it back
 if [ -s "$FILES/hippos-theme-files.txt" ]; then
     while IFS=$'\t' read -r dest src; do
-        [ -n "$dest" ] && [ -e "$dest" ] && cmp -s "$src" "$dest" && sudo -n rm -f "$dest" 2>/dev/null
+        # only our own copy: never a logo HippOS ships (tagged "hippos-ships-gfn")
+        [ -n "$dest" ] && [ -e "$dest" ] && cmp -s "$src" "$dest" && ! grep -aq "hippos-ships-gfn" "$dest" 2>/dev/null \
+            && sudo -n rm -f "$dest" 2>/dev/null
     done < "$FILES/hippos-theme-files.txt"
 fi
 rm -f "$ES/scripts/start/gfn-theme-logo.sh" "$FILES/hippos-theme-files.txt"
