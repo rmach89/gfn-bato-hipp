@@ -1,6 +1,6 @@
 # Changelog
 
-Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash`.
+Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
 ## 1.0.0
 

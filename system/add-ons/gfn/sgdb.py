@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("GFN_SGDB_URL", "https://www.steamgriddb.com/api/v2")
-UA = "gfn-batocera-hippos (GeForce NOW add-on)"
+UA = "gfn-bato-hipp (GeForce NOW add-on)"
 KEEP, KEEP_NONE = 30 * 86400, 7 * 86400
 FILTERS = {"types": "static", "nsfw": "false", "humor": "false", "epilepsy": "false"}
 GRID_SIZES = "600x900,342x482,660x930"

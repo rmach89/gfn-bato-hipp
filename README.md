@@ -5,7 +5,7 @@ Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://ba
 **Install with one line** (no zip to download):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
 ```
 
 > **Unofficial project, use at your own risk.** Not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
@@ -84,7 +84,7 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 Open a terminal (F1 → Applications → xterm, or SSH) and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
 ```
 
 It downloads the add-on straight from this repository, installs it, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel. There are no zip files to download.
@@ -146,7 +146,7 @@ This is a new add-on. It was tested end to end on a stand-in system: installing,
 - **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.
 - **LaunchBox**: its database file is large; the first game list update takes a few minutes longer while it's downloaded and read (about 1.5 GB free is needed for that moment).
 
-Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-batocera-hippos/issues).
+Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-bato-hipp/issues).
 
 ## Logs
 
