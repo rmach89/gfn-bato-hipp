@@ -2,7 +2,7 @@
 # One-step installer for GeForce NOW on Batocera (and HippOS). Everything
 # comes from this one script: in a terminal (F1 > Applications > xterm, or
 # SSH), run
-#     curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-batocera-hippos/signin-window/install.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/signin-window/install.sh | bash
 # It downloads the add-on from GitHub and installs it (there are no zip
 # releases to download). Run it again to update. From a copy of the
 # repository (git clone), it installs that copy.
@@ -78,7 +78,7 @@ fi
 # Run from a copy of the repository (git clone), it installs that copy, and
 # first checks whether GitHub has a newer version (config.json's "version"):
 # GFN_NO_UPDATE_CHECK=1 skips the check; GFN_UPDATE=yes / no answers it ahead.
-REPO="${GFN_REPO:-rmach89/gfn-batocera-hippos}"
+REPO="${GFN_REPO:-rmach89/gfn-bato-hipp}"
 BRANCH="${GFN_BRANCH:-signin-window}"   # this branch: the sign-in window kept in reserve
 ARCHIVE="${GFN_ARCHIVE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH}"
 RAW="${GFN_RAW_URL:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
