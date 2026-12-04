@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.8
+
+- **Settings sees updates by itself:** when Settings opens it checks GitHub quietly, and the Updates item says "v2.0.9 available" (in green), "New engine", "Up to date" or "Couldn't check". Press A on it to get the update.
+
 ## 2.0.7
 
 - **Controller and keyboard badges on the 3D boxes:** next to the store badge, a controller badge for games that work with a controller and a keyboard-and-mouse badge for keyboard-and-mouse games. A game with only the keyboard badge needs a keyboard and mouse. The game's description says it too (full, partial or no controller support). Where it comes from: NVIDIA's own data when its pages carry it, and Steam's store for games with a Steam copy (kept 60 days, at most 150 lookups an update, so a big list fills in over a few updates). `"control_badges": false` turns it off.

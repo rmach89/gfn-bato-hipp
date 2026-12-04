@@ -100,6 +100,7 @@ class App:
         self.log_lines, self.log_top = [], 0
         self.app_status = "Checking the app's engine…"
         self.last_dir = "ok"
+        self.update_status = "Checking…"
         self.signout_at = 0
         self.quit = False
         self.dirty = True
@@ -107,6 +108,7 @@ class App:
         self._bg = None
         self._logo = None
         threading.Thread(target=self._check_app, daemon=True).start()
+        threading.Thread(target=self._check_updates, daemon=True).start()
 
     # --- things that take a moment ---
     def _check_app(self):
@@ -118,6 +120,31 @@ class App:
         except Exception:
             eng = "engine: couldn't check"
         self.app_status = f"GeForce NOW add-on {ver} · {eng}"
+        self.dirty = True
+
+    def _check_updates(self):
+        """Is a newer add-on or engine out? (Shown on the Updates item; asked quietly when Settings opens.)"""
+        try:
+            out = subprocess.run([sys.executable, os.path.join(FILES, "gfn-update.py"), "--check"],
+                                 capture_output=True, text=True, timeout=60).stdout.strip().splitlines()
+            info = json.loads(out[-1]) if out else {}
+        except Exception:
+            info = {}
+        def vk(v):
+            return [int(x) if x.isdigit() else 0 for x in str(v or "").lstrip("v").split("-")[0].split(".")][:3]
+        have, new = str(info.get("have") or ""), str(info.get("latest") or "")
+        eng = info.get("engine") or {}
+        app_new = bool(new) and vk(new) > vk(have)
+        eng_new = bool(eng.get("latest")) and (not eng.get("have") or vk(eng["latest"]) > vk(eng["have"]))
+        if app_new:
+            self.update_status = f"v{new} available"
+        elif eng_new:
+            self.update_status = f"New engine ({eng['latest']})"
+        elif new or eng.get("have"):
+            self.update_status = "Up to date"
+        else:
+            self.update_status = "Couldn't check"
+        self.update_new = app_new or eng_new
         self.dirty = True
 
     def run_task(self, title, cmd, after=None):
@@ -204,9 +231,11 @@ class App:
             Item("Graphics acceleration", "On" if on("gpu_acceleration") else "Off (safe mode)",
                  "Turn off if the picture is black or broken. GeForce NOW turns it off by itself after two graphics crashes.",
                  self.toggle_gpu, "toggle"),
-            Item("Updates (add-on and engine)", None,
-                 "Gets the newest add-on from GitHub (your settings and sign-in are kept) and the newest engine.",
-                 lambda: self.run_task("Updates", [sys.executable, os.path.join(FILES, "gfn-update.py")], after=self._check_app), "action"),
+            Item("Updates (add-on and engine)", self.update_status,
+                 "An update is out: press A to get it (your settings and sign-in are kept)." if getattr(self, "update_new", False) else
+                 "Checked when Settings opens. A gets the newest add-on from GitHub and the newest engine.",
+                 lambda: self.run_task("Updates", [sys.executable, os.path.join(FILES, "gfn-update.py")],
+                                       after=lambda: (self._check_app(), self._check_updates())), "action"),
             Item("Sign out of GeForce NOW", "Press A again to sign out" if time.time() - self.signout_at < 5 else None,
                  "Forgets your NVIDIA sign-in on this machine. You sign in again the next time GeForce NOW opens.",
                  self.sign_out, "action"),
@@ -518,7 +547,8 @@ class App:
                 d.rounded_rectangle((left, y + self.u(4), left + self.u(8), y + row - self.u(4)), radius=self.u(4), fill=GREEN)
             d.text((left + self.u(34), y + row // 2), it.label, font=fl, fill=TEXT if sel or True else DIM, anchor="lm")
             if it.value is not None:
-                col = GREEN if it.value.startswith("On") or (it.kind == "choose" and it.value != "Not set") else DIM
+                col = GREEN if it.value.startswith("On") or (it.kind == "choose" and it.value != "Not set") \
+                    or it.value.endswith("available") or it.value.startswith("New engine") else DIM
                 val = it.value + ("   ›" if it.kind == "choose" else "")
                 d.text((right - self.u(34), y + row // 2), val, font=fv, fill=col, anchor="rm")
             elif it.kind == "action" and sel:

@@ -29,7 +29,12 @@ STAGED = os.path.join(FILES, "update-staged")
 UA = "gfn-bato-hipp-updater"
 
 
+QUIET = "--check" in sys.argv[1:]   # Settings asks quietly when it opens: nothing logged
+
+
 def say(msg):
+    if QUIET:
+        return
     print(msg, flush=True)
     try:
         with open(LOG, "a", encoding="utf-8") as f:
