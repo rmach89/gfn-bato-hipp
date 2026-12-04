@@ -73,7 +73,7 @@ while true; do
     gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
     res="$(get stream_resolution auto)"; fps="$(get stream_fps auto)"; nav="$(get controller_nav true)"; gpu="$(get gpu_acceleration true)"
     eng="$(python3 "$FILES/Build-Runtime.py" --version 2>/dev/null)"; [ -n "$eng" ] && [ "$eng" != none ] && eng="Electron $eng" || eng="engine set up the next time GeForce NOW opens"
-    case "$gl" in library) gls="your GeForce NOW library + picked games" ;; picked) gls="games I pick" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
+    case "$gl" in library) gls="your GeForce NOW library + picked games" ;; picked) gls="games I pick" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; nvidia) gls="no account needed" ;; library_nvidia) gls="your library + no account needed" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     cat <<MENU
  ===================================================================
    GeForce NOW Settings            (add-on v$(get version ?), $eng)
@@ -102,10 +102,12 @@ MENU
             echo "   p  Only the games you pick (LB + RB + LT + RT, or F8, in GeForce NOW)"
             echo "   f  Free-to-play games (no store account with the game needed)"
             echo "   b  Both: your library plus the free-to-play games"
+            echo "   n  No account needed: games GeForce NOW plays with no store or game account"
+            echo "   m  Your library plus the no-account games"
             echo "   a  Every GeForce NOW game (thousands: takes a long time and a lot of space)"
             echo "   o  Off (just GeForce NOW itself)"
             read -r -p "   Game list: " g
-            case "$g" in l|L) v=library ;; p|P) v=picked ;; f|F) v=free ;; b|B) v=library_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
+            case "$g" in l|L) v=library ;; p|P) v=picked ;; f|F) v=free ;; b|B) v=library_free ;; n|N) v=nvidia ;; m|M) v=library_nvidia ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
             set_value game_list "\"$v\""
             update_list "$v"
             ;;

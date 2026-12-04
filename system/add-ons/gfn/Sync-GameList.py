@@ -10,6 +10,10 @@ into that game in NVIDIA's GeForce NOW app.
   Sync-GameList.py free      every free-to-play game on GeForce NOW (no store
                              account with the game needed)
   Sync-GameList.py library_free  your library plus every free-to-play game
+  Sync-GameList.py nvidia    the games GeForce NOW plays with no other account:
+                             no store to link (Steam, Epic, Ubisoft...) and no
+                             game account to sign in to
+  Sync-GameList.py library_nvidia  your library plus those
   Sync-GameList.py off       back to the single "GeForce NOW" entry
 The games you pick are in every list but "off".
   Sync-GameList.py          whatever config.json's "game_list" says
@@ -68,7 +72,7 @@ STEAM_ART = os.environ.get("GFN_STEAM_ART_URLS",
 # the pages of games the app noted (app/main.js), and the games you picked
 PAGES = os.environ.get("GFN_LIBRARY_PAGES", os.path.join(FILES, "library-pages"))
 PICKED = os.path.join(FILES, "picked-games.json")
-MODES = ("library", "picked", "all", "free", "library_free", "off")
+MODES = ("library", "picked", "all", "free", "library_free", "nvidia", "library_nvidia", "off")
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
 # the add-on's Settings, second in the list ("settings_in_list" in config.json).
@@ -82,7 +86,7 @@ KEEP_TAGS = ("playcount", "lastplayed", "gametime", "favorite", "hidden", "kidga
 STORES = {"STEAM": "Steam", "EPIC": "Epic Games Store", "EPIC_GAMES_STORE": "Epic Games Store", "UPLAY": "Ubisoft Connect",
           "UBISOFT": "Ubisoft Connect", "UBISOFT_CONNECT": "Ubisoft Connect", "EA_APP": "EA app", "ORIGIN": "EA app",
           "BATTLENET": "Battle.net", "BATTLE_NET": "Battle.net", "GOG": "GOG", "XBOX": "Xbox", "MICROSOFT": "Xbox",
-          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Free to play", "DIGITAL_EXTREMES": "Free to play",
+          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Free to play", "GFN": "GeForce NOW", "DIGITAL_EXTREMES": "Free to play",
           "WARGAMING": "Wargaming", "RIOT": "Riot", "ROCKSTAR": "Rockstar"}
 # when "all" lists a game sold on several stores, the one it starts from
 STORE_ORDER = ["STEAM", "EPIC", "EPIC_GAMES_STORE", "XBOX", "MICROSOFT", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP",
@@ -485,6 +489,46 @@ def all_games(c):
         g = game_from_item(it, sorted(vs, key=rank)[0])
         if g["title"]:
             out[g["cms"]] = g
+    return out
+
+
+# ---------- no other account: games GeForce NOW plays on its own ----------
+# A store copy NVIDIA marks with no store (or GeForce NOW itself) needs no
+# store to link; its games still asking for a game account of their own
+# (a publisher's sign-in) are left out by name below.
+NO_ACCOUNT_STORES = {"NONE", "", "GFN", "NVIDIA", "GEFORCE_NOW", "GEFORCENOW", "NV", "NOT_APPLICABLE", "NA"}
+ACCOUNT_WORDS = re.compile(r"\b(account|sign[- ]?in|log[- ]?in|login|register)\b", re.I)
+
+
+def no_account_games(c):
+    """{cmsId: game}: the games GeForce NOW plays with no other account."""
+    items, source = catalog(c)
+    seen = {}
+    out = {}
+    for it in items:
+        if source == "list":
+            store = str(it.get("store") or "").upper()
+            seen[store] = seen.get(store, 0) + 1
+            if store in NO_ACCOUNT_STORES:
+                out[it["cms"]] = it
+            continue
+        if str(it.get("type") or "GAME").upper() not in ("GAME", ""):
+            continue
+        for v in it.get("variants") or []:
+            if not isinstance(v, dict) or not str(v.get("id") or "").isdigit():
+                continue
+            store = str(v.get("appStore") or "").upper()
+            seen[store] = seen.get(store, 0) + 1
+            if store in NO_ACCOUNT_STORES:
+                g = game_from_item(it, v)
+                # a game whose own text says it needs its own account: left out
+                if g["title"] and not ACCOUNT_WORDS.search(text_of(it.get("shortDescription"))):
+                    out[g["cms"]] = g
+                break
+    top = ", ".join(f"{k or '(none)'} {n}" for k, n in sorted(seen.items(), key=lambda x: -x[1])[:14])
+    log(f"  NVIDIA's catalog by store: {top}")
+    for g in out.values():
+        g["store"] = "GFN"
     return out
 
 
@@ -1014,7 +1058,8 @@ def list_games(games, boxes, state):
         desc = g.get("desc") or f"{g['title']} on GeForce NOW."
         ctl = {"full": "Full controller support.", "partial": "Partial controller support (some parts need a keyboard and mouse).",
                "none": "Keyboard and mouse (no controller support on Steam)."}.get(g.get("pad_support", ""), "")
-        sub(e, "desc", desc + (f"\n\nPlays from your {store} library." if store and store != "Free to play" else "")
+        sub(e, "desc", desc + ("\n\nPlays on GeForce NOW with no other account." if store == "GeForce NOW" else
+                              f"\n\nPlays from your {store} library." if store and store != "Free to play" else "")
             + (f"\n{ctl}" if ctl else ""))
         pics = {}
         for kind in ("image", "cover", "fanart", "marquee"):
@@ -1125,7 +1170,7 @@ def main():
         # your library: each time the app closes (it's read from the app's own
         # pages, so it's quick); every game: every few days
         picks = os.path.getmtime(PICKED) if os.path.exists(PICKED) else 0
-        due = state.get("mode") != mode or mode in ("library", "library_free", "picked") or picks > state.get("synced", 0) \
+        due = state.get("mode") != mode or mode in ("library", "library_free", "library_nvidia", "picked") or picks > state.get("synced", 0) \
             or time.time() - state.get("synced", 0) > days * 86400
         if not due:
             return 0
@@ -1135,7 +1180,7 @@ def main():
         return 0
 
     want3d = c.get("game_list_3d", True) is not False
-    if mode in ("library", "library_free"):
+    if mode in ("library", "library_free", "library_nvidia"):
         games, read, found = library_games()
         if not found:
             log("Your GeForce NOW library: the app hasn't noted any pages of games yet. Open GeForce NOW, sign in and "
@@ -1146,6 +1191,11 @@ def main():
         else:
             log(f"Your GeForce NOW library: {len(games)} games (from {read} pages).")
         enrich(games, c)
+        if mode == "library_nvidia":
+            own = no_account_games(c)
+            log(f"{len(games)} in your library, plus {len([k for k in own if k not in games])} games needing no other account.")
+            for k, g in own.items():
+                games.setdefault(k, g)
         if mode == "library_free":
             free = free_games(c)
             log(f"{len(games)} in your library, plus {len([k for k in free if k not in games])} free-to-play games.")
@@ -1156,6 +1206,11 @@ def main():
             return 0
     elif mode == "picked":
         games = {}
+    elif mode == "nvidia":
+        log("Reading NVIDIA's game catalog for the games needing no other account...")
+        games = no_account_games(c)
+        if not games:
+            log("  no such games found in NVIDIA's catalog (the store names above show what it has)")
     elif mode == "free":
         log("Reading NVIDIA's game catalog for the free-to-play games...")
         games = free_games(c)

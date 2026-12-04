@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.12
+
+- **New game lists: "No account needed" and "Library + no account needed":** the games GeForce NOW plays on its own, with no store to link and no game account to sign in to (NVIDIA's catalog marks them with no store; a game whose description says it needs its own account is left out). Their description says "Plays on GeForce NOW with no other account." `gfn-gamelist.log` shows how NVIDIA's catalog splits by store.
+
 ## 2.0.11
 
 - **Games from the list start again:** GeForce NOW sent the old "straight to the stream page" link back to its home page, and the app took that for the game ending and closed at once. Now GeForce NOW opens on its home page, and once it's ready the game is started with NVIDIA's own launch link (the one NVIDIA's app uses, with the game's short name and ID), with the stream page as the second try. If the game's page opens instead, its Play button is pressed for you.

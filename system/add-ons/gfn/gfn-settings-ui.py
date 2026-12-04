@@ -62,10 +62,12 @@ def on(key, default=True):
 
 
 LIST_CHOICES = [
-    ("library", "Your library", "Your GeForce NOW library (open Library once in GeForce NOW), plus games you pick."),
+    ("library", "Your library", "Your GeForce NOW library (open Library once), plus the games you pick."),
     ("picked", "Games I pick", "Only the games you add in GeForce NOW with LB + RB + LT + RT (or F8)."),
     ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
+    ("nvidia", "No account needed", "Games GeForce NOW plays on its own: no store to link, no game account."),
+    ("library_nvidia", "Library + no account needed", "Your library, plus the games that need no other account."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
     ("off", "Off", "Just GeForce NOW itself in the list."),
 ]
