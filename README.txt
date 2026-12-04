@@ -8,7 +8,7 @@ Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://ba
 curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
 ```
 
-> **Unofficial project, use at your own risk.** Not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
+> **Community project, use at your own risk.** It runs NVIDIA's official GeForce NOW app; this add-on itself is not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
