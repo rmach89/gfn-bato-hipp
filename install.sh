@@ -7,9 +7,11 @@
 # releases to download). Run it again to update. From a copy of the
 # repository (git clone), it installs that copy.
 # It copies the files into place and installs everything: the gfn
-# system, NVIDIA's official GeForce NOW app (from NVIDIA's Flatpak
-# repository, 2-3 GB the first time), Launch Single Game if you want it (it
-# asks), and the shortcuts in F1 > Applications.
+# system, the GeForce NOW app (NVIDIA's GeForce NOW web player in a
+# fullscreen, controller-friendly window, on the Electron engine: about 100 MB
+# the first time, nothing if Xbox Cloud Gaming or Luna already has one),
+# Launch Single Game if you want it (it asks), and the shortcuts in
+# F1 > Applications.
 # Nothing goes in the Ports menu.
 # The package folder is the one this script is in. Piped in (curl ... | bash)
 # it isn't in any folder, so it downloads the package (standalone, below)
@@ -47,26 +49,20 @@ STANDALONE=
 [ -f "$ROOT/system/add-ons/gfn/Launch-GeForceNOW.sh" ] || STANDALONE=1
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is needed and wasn't found."
 
-# Can this device run it? NVIDIA's GeForce NOW app for Linux is made for
-# 64-bit PCs (x86_64) only, and comes as a Flatpak. See "Compatibility".
+# Can this device run it? The app's engine (Electron) is made for 64-bit
+# PCs (x86_64) and 64-bit ARM (aarch64). See "Compatibility".
 case "$(uname -m)" in
-    x86_64|amd64) ;;
-    *) fail "This device ($(uname -m)) can't run NVIDIA's GeForce NOW app: it's made for 64-bit PCs (x86_64) only. Nothing was installed." ;;
+    x86_64|amd64|aarch64|arm64) ;;
+    *) fail "This device ($(uname -m)) can't run the GeForce NOW app: it needs a 64-bit PC or 64-bit ARM device. Nothing was installed." ;;
 esac
-if ! command -v flatpak >/dev/null 2>&1; then
-    if [ "$OS" = hippos ]; then
-        fail "Flatpak isn't installed, and NVIDIA's app comes as a Flatpak. Install it (sudo apt install flatpak), then run this again. Nothing was installed."
-    fi
-    fail "Flatpak isn't on this Batocera, and NVIDIA's app comes as a Flatpak (Batocera has it on 64-bit PCs). Nothing was installed."
-fi
 free_mb="$(df -Pm "$USERDATA" 2>/dev/null | awk 'NR==2 {print $4}')"
-if [ -n "$free_mb" ] && [ "$free_mb" -lt 4000 ]; then
-    say "Warning: only ${free_mb} MB free in $USERDATA. NVIDIA's app and the runtime it needs take about 3 GB."
+if [ -n "$free_mb" ] && [ "$free_mb" -lt 500 ]; then
+    say "Warning: only ${free_mb} MB free in $USERDATA. The app's engine needs about 400 MB while it's set up."
 fi
 mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)"
 say "Device: $(uname -m), ${mem_mb:-?} MB memory."
 if [ -n "$mem_mb" ] && [ "$mem_mb" -lt 3800 ]; then
-    say "Warning: this device has less than 4 GB of memory. NVIDIA's app may be slow."
+    say "Warning: this device has less than 4 GB of memory. GeForce NOW may be slow."
 fi
 
 # --- getting the add-on: straight from GitHub (there are no zip releases) ---
@@ -78,16 +74,25 @@ fi
 # Run from a copy of the repository (git clone), it installs that copy, and
 # first checks whether GitHub has a newer version (config.json's "version"):
 # GFN_NO_UPDATE_CHECK=1 skips the check; GFN_UPDATE=yes / no answers it ahead.
+# GFN_TAG=<tag> installs that tagged version instead (for a distribution that
+# wants to pin one); Settings > Updates then follows that tag, not main.
 REPO="${GFN_REPO:-rmach89/gfn-bato-hipp}"
 BRANCH="${GFN_BRANCH:-main}"
-ARCHIVE="${GFN_ARCHIVE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH}"
-RAW="${GFN_RAW_URL:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
+TAG="${GFN_TAG:-}"
+case "$TAG" in *[!A-Za-z0-9._-]*) fail "GFN_TAG can only hold letters, digits, dots, dashes and underscores." ;; esac
+if [ -n "$TAG" ]; then
+    ARCHIVE="${GFN_ARCHIVE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/tags/$TAG}"
+    RAW="${GFN_RAW_URL:-https://raw.githubusercontent.com/$REPO/$TAG}"
+else
+    ARCHIVE="${GFN_ARCHIVE_URL:-https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH}"
+    RAW="${GFN_RAW_URL:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
+fi
 
 # download the add-on into a temporary folder, then run its installer
 fetch_and_run() {
     command -v curl >/dev/null 2>&1 || fail "curl isn't here to download the add-on from GitHub."
     TMPD="$(mktemp -d "$USERDATA/.gfn-download.XXXXXX" 2>/dev/null)" || fail "Couldn't make a folder in $USERDATA to download into."
-    say "Downloading GeForce NOW from github.com/$REPO ($BRANCH)..."
+    say "Downloading GeForce NOW from github.com/$REPO (${TAG:+tag }${TAG:-$BRANCH})..."
     if ! curl -fL -m 900 --progress-bar -o "$TMPD/gfn.tar.gz" "$ARCHIVE" \
        || ! python3 - "$TMPD/gfn.tar.gz" "$TMPD/x" <<'UNPACK_EOF' 2>/dev/null; then
 import os, sys, tarfile
@@ -110,9 +115,9 @@ UNPACK_EOF
     NEW_VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$PKG/system/add-ons/gfn/config.json" 2>/dev/null | head -n1)"
     say "Got v${NEW_VER:-?}. Running its installer..."
     if [ -n "$ASK" ] && [ -z "$BUA" ] && [ ! -t 0 ] && ( : < /dev/tty ) 2>/dev/null; then
-        GFN_NO_UPDATE_CHECK=1 bash "$PKG/install.sh" < /dev/tty; rc=$?
+        GFN_NO_UPDATE_CHECK=1 GFN_TAG="$TAG" bash "$PKG/install.sh" < /dev/tty; rc=$?
     else
-        GFN_NO_UPDATE_CHECK=1 bash "$PKG/install.sh"; rc=$?
+        GFN_NO_UPDATE_CHECK=1 GFN_TAG="$TAG" bash "$PKG/install.sh"; rc=$?
     fi
     rm -rf "$TMPD"
     exit $rc
@@ -182,8 +187,12 @@ except Exception:
 for k, v in n.items():
     if k not in c or k in ("version", "_help"):
         c[k] = v
-# settings this version replaced: force_x11 -> display (picked automatically)
-c.pop("force_x11", None)
+# settings this version dropped: NVIDIA's Flatpak app and its sign-in
+# window are gone (2.0.0); force_x11 -> display earlier
+for k in ("force_x11", "runtime", "no_sandbox", "app_args", "sign_in_helper", "sign_in_window"):
+    c.pop(k, None)
+if "sign_in_engine_download" in c:
+    c["engine_download"] = c.pop("sign_in_engine_download")
 open(mine, "w").write(json.dumps(c, indent=2) + "\n")
 MERGE_EOF
         continue
@@ -260,14 +269,15 @@ if [ "$SINGLE" = yes ]; then
 else
     say "Installing GeForce NOW without Launch Single Game..."
 fi
-say "NVIDIA's app downloads from NVIDIA (2-3 GB the first time): this can take a while."
+# Settings > Updates follows the tag this was installed from (GFN_TAG), else main
+if [ -n "$TAG" ]; then echo "tag $TAG" > "$FILES/update-ref"; else rm -f "$FILES/update-ref"; fi
 GFN_SINGLE_LAUNCH="$SINGLE" bash "$FILES/Install-GeForceNOW.sh"
 cat "$LOGDIR/gfn-install.log" 2>/dev/null
 [ -f "$FILES/Uninstall-GeForceNOW.sh" ] || fail "GeForce NOW didn't install; see above."
-if bash "$FILES/Setup-App.sh" --check >/dev/null 2>&1; then
-    say "NVIDIA's GeForce NOW app is installed."
+if [ -x "$FILES/runtime/electron" ]; then
+    say "The GeForce NOW app is ready (Electron $(python3 "$FILES/Build-Runtime.py" --version 2>/dev/null))."
 else
-    say "NVIDIA's GeForce NOW app isn't installed yet; it's tried again the first time you pick GeForce NOW."
+    say "The GeForce NOW app's engine isn't set up yet; it's tried again the first time you pick GeForce NOW."
 fi
 
 echo

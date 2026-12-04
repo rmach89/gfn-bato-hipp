@@ -1,8 +1,9 @@
 #!/bin/bash
 # GeForce NOW for Batocera
-# Adds an "gfn" system to the EmulationStation carousel that opens
-# NVIDIA's official GeForce NOW app (installed with Flatpak by
-# Setup-App.sh), installs Launch Single Game, and adds three shortcuts to
+# Adds a "gfn" system to the EmulationStation carousel that opens the
+# GeForce NOW app (NVIDIA's web player in a fullscreen, controller-friendly
+# window; its engine is set up by Build-Runtime.py), installs Launch Single
+# Game, and adds three shortcuts to
 # F1 > Applications ("GeForce NOW" and "Uninstall GeForce NOW
 # Gaming"). It puts nothing in the Ports menu (and clears entries older
 # versions left there). Run by install.sh:
@@ -11,8 +12,8 @@
 # It uses the files in /userdata/system/add-ons/gfn/ (from the zip):
 #   gfn.png  gfn1.png  gfn-background.jpg (optional)
 #   es_systems_gfn.cfg  gamelist.xml
-#   Launch-GeForceNOW.sh  Setup-App.sh  config.json ...
-# and installs NVIDIA's app from NVIDIA's Flatpak repository (2-3 GB).
+#   Launch-GeForceNOW.sh  app/  config.json ...
+# and sets up the app's engine (Electron: the one already here, else about 100 MB).
 LOGDIR=/userdata/system/logs
 LOG=$LOGDIR/gfn-install.log
 mkdir -p "$LOGDIR"
@@ -28,8 +29,8 @@ if command -v flock >/dev/null 2>&1; then
     fi
 fi
 exec > "$LOG" 2>&1
-# three logs: gfn.log (each launch, sign-in included), gfn-gamelist.log and this
-# one (installs, the service, runtime checks); the older ones go
+# three logs: gfn.log (each launch), gfn-gamelist.log and this one (installs,
+# updates, the service); the older ones go
 rm -f "$LOGDIR/gfn-signin.log" "$LOGDIR/gfn-boot.log" "$LOGDIR/gfn-runtime.log" "$LOGDIR/gfn-settings.log" "$LOGDIR/gfn-signin-url.txt"
 
 FILES=/userdata/system/add-ons/gfn
@@ -61,7 +62,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py Link-Handler.sh sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js app/package.json lib/x64/libcups.so.2 lib/arm64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -73,10 +74,10 @@ fi
 mkdir -p "$ES" "$ROMS/images" || { echo "Install failed: could not create folders."; exit 1; }
 
 # strip any Windows line endings picked up while copying, then set permissions
-for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py Link-Handler.sh sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js; do
+for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do
     tr -d '\r' < "$FILES/$f" > "$FILES/$f.tmp" && mv "$FILES/$f.tmp" "$FILES/$f"
 done
-chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Setup-App.sh" "$FILES/Exit-Watcher.py" "$FILES/Signin-Helper.sh" "$FILES/Open-Link-Service.py" "$FILES/Link-Handler.sh" "$FILES/sandbox/open-link" "$FILES/Signin-Window.sh" "$FILES/Signin-Engine.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"
+chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Exit-Watcher.py" "$FILES/Build-Runtime.py" "$FILES/gfn-update.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"
 
 # --- Launch Single Game (optional: install.sh asks; GFN_SINGLE_LAUNCH=yes/no) ---
 # Two EmulationStation event scripts: when you pick a system that holds
@@ -328,22 +329,40 @@ if [ ! -f "$ES/es_systems_gfn.cfg" ] || [ ! -x "$FILES/Launch-GeForceNOW.sh" ] |
     exit 1
 fi
 
-# NVIDIA's official app (Flatpak). If there's no internet or not enough
-# room right now, the install still finishes and the launcher tries again
-# the first time you pick GeForce NOW. GFN_SKIP_APP=1 skips it here.
-if [ -z "$GFN_SKIP_APP" ]; then
-    bash "$FILES/Setup-App.sh" || echo "Note: NVIDIA's GeForce NOW app isn't installed yet. It will be tried again the first time you launch GeForce NOW."
+# --- from 1.x: NVIDIA's Flatpak app and the sign-in window aren't used any more ---
+# Web links the sign-in window was set to handle on HippOS go back first
+# (in the home of the user EmulationStation runs as), then the old files go.
+if [ -f "$FILES/Link-Handler.sh" ]; then
+    lu="${GFN_HIPPOS_USER:-hippos}"
+    if [ "$(id -u)" = 0 ] && id "$lu" >/dev/null 2>&1 && [ "$OS" = hippos ]; then
+        lh="$(getent passwd "$lu" | cut -d: -f6)"
+        runuser -u "$lu" -- env HOME="$lh" GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
+    else
+        GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
+    fi
+fi
+old=""
+for f in Setup-App.sh Link-Handler.sh Open-Link-Service.py Signin-Helper.sh Signin-Window.sh Signin-Engine.py \
+         sandbox signin-app signin-runtime signin-runtime.new signin-profile .runtime-branch; do
+    [ -e "$FILES/$f" ] && { rm -rf "${FILES:?}/$f"; old="$old $f"; }
+done
+[ -n "$old" ] && echo "Removed what 1.x used and 2.0 doesn't:$old"
+rm -rf "$FILES/__pycache__"
+if command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1; then
+    echo "Note: NVIDIA's GeForce NOW Flatpak app (used by 1.x) is still installed. GeForce NOW doesn't use it any more."
+    echo "      To free its 2-3 GB: flatpak uninstall --delete-data com.nvidia.geforcenow  (or Uninstall, which offers it)"
 fi
 
-# the sign-in window's engine (the same Electron as Xbox Cloud Gaming and
-# Amazon Luna). If one is already here (theirs, or the system's) it's used as
-# it is, nothing downloaded; otherwise it comes from Electron's GitHub releases
-# (about 100 MB). Without internet now, it's set up the first time it's needed.
+# --- the app's engine (Electron, the same as Xbox Cloud Gaming and Amazon Luna) ---
+# If one is already here (theirs, or the system's) it's used as it is,
+# nothing downloaded; otherwise it comes from Electron's GitHub releases
+# (about 100 MB). Without internet now, it's set up the first time
+# GeForce NOW opens. GFN_SKIP_APP=1 skips it here.
 if [ -z "$GFN_SKIP_APP" ]; then
-    if python3 "$FILES/Signin-Engine.py" >/dev/null; then
-        echo "The sign-in window is ready (Electron $(python3 "$FILES/Signin-Engine.py" --version 2>/dev/null))."
+    if python3 "$FILES/Build-Runtime.py" >/dev/null; then
+        echo "The GeForce NOW app is ready (Electron $(python3 "$FILES/Build-Runtime.py" --version 2>/dev/null))."
     else
-        echo "Note: the sign-in window's engine isn't set up yet; it's tried again the first time you sign in."
+        echo "Note: the app's engine isn't set up yet; it's tried again the first time GeForce NOW opens."
     fi
 fi
 
@@ -397,22 +416,24 @@ if [ -f "$FILES/theme-installed.txt" ]; then
 fi
 rm -rf "$FILES/theme-installed.txt" "$FILES/theme-backups"
 
-# NVIDIA's app itself: removed only when asked (GFN_REMOVE_APP=yes);
-# your NVIDIA sign-in goes with it
-if [ "${GFN_REMOVE_APP:-no}" = yes ] && command -v flatpak >/dev/null 2>&1; then
-    # where Setup-App.sh put it: Batocera's system installation, HippOS's user's own
+# the app's engine and your NVIDIA sign-in: removed only when asked
+# (GFN_REMOVE_APP=yes); also NVIDIA's Flatpak app that 1.x used, if it's still here
+if [ "${GFN_REMOVE_APP:-no}" = yes ]; then
+    rm -rf "$FILES/runtime" "$FILES/runtime.next" "$FILES/app-profile" "$FILES/library-pages" "$FILES/update-staged" "$FILES/gpu-state.json"
+    echo "Removed the app's engine and your NVIDIA sign-in on this machine."
+fi
+if [ "${GFN_REMOVE_APP:-no}" = yes ] && command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1; then
+    # where 1.x put it: Batocera's system installation, HippOS's user's own
     scope=--system; [ "$(id -u)" = 0 ] || scope=--user
     fp() { flatpak "$@"; }
     if [ -f /usr/share/hippos/version ]; then
         scope=--user
         [ "$(id -u)" = 0 ] && fp() { runuser -l hippos -c "$(printf '%q ' flatpak "$@")"; }
     fi
-    fp uninstall $scope -y --noninteractive --delete-data com.nvidia.geforcenow && echo "Removed NVIDIA's GeForce NOW app."
+    fp uninstall $scope -y --noninteractive --delete-data com.nvidia.geforcenow && echo "Removed NVIDIA's GeForce NOW Flatpak app (from 1.x)."
     fp uninstall $scope -y --noninteractive --unused >/dev/null 2>&1
-    rm -f "$FILES/catalog-cache.json"
-else
-    echo "Kept NVIDIA's GeForce NOW app (and your NVIDIA sign-in)."
 fi
+[ "${GFN_REMOVE_APP:-no}" = yes ] || echo "Kept the app's engine and your NVIDIA sign-in."
 
 # remove the F1 > Applications shortcuts (both places), refresh F1's menu
 rm -f /userdata/system/.local/share/applications/gfn-geforce-now.desktop \
@@ -454,18 +475,6 @@ if [ -s "$FILES/hippos-theme-files.txt" ]; then
     done < "$FILES/hippos-theme-files.txt"
 fi
 rm -f "$ES/scripts/start/gfn-theme-logo.sh" "$FILES/hippos-theme-files.txt"
-# web links: if a launch left the sign-in window as their handler, put them back
-# (in the home of the user EmulationStation runs as: hippos on HippOS)
-if [ -f "$FILES/sandbox/.link-handler-added" ] || [ -f "$FILES/Link-Handler.sh" ]; then
-    lu="${GFN_HIPPOS_USER:-hippos}"
-    if [ "$(id -u)" = 0 ] && id "$lu" >/dev/null 2>&1 && [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ]; then
-        lh="$(getent passwd "$lu" | cut -d: -f6)"
-        runuser -u "$lu" -- env HOME="$lh" GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
-    else
-        GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
-    fi
-fi
-
 # nothing of this package in Ports (also clears entries from older versions)
 rm -f "$PORTS/Install GeForce NOW.sh" "$PORTS/Uninstall GeForce NOW.sh"
 
@@ -495,7 +504,7 @@ cat > "$APPS/gfn-geforce-now.desktop" <<DESKTOP_EOF
 Version=1.0
 Type=Application
 Name=GeForce NOW
-Comment=Open NVIDIA's GeForce NOW app
+Comment=Play GeForce NOW with a controller
 Exec=/bin/bash $FILES/Launch-GeForceNOW.sh
 Icon=$FILES/gfn-icon.png
 Terminal=false
@@ -517,7 +526,7 @@ cat > "$APPS/gfn-settings.desktop" <<DESKTOP_EOF
 Version=1.0
 Type=Application
 Name=GeForce NOW Settings
-Comment=Game list, 3D boxes, updates and sign-in help
+Comment=Stream quality, game list, controller and updates
 Exec=/bin/bash $FILES/gfn-settings.sh --window
 Icon=$FILES/gfn-settings-icon.png
 Terminal=false

@@ -1,0 +1,31 @@
+<!doctype html><html><head><title>GeForce NOW</title><style>
+body{background:#111;color:#eee;font:16px sans-serif;margin:0}
+.row{display:flex;gap:16px;padding:16px;overflow:hidden}
+.tile{width:220px;height:120px;background:#333;cursor:pointer;flex:none;display:flex;align-items:flex-end}
+.tile img{width:40px;height:40px}
+#nav{display:flex;gap:10px;padding:10px}
+#nav span{cursor:pointer;padding:8px;background:#222}
+#dlg{position:fixed;inset:20%;background:#222;display:none}
+</style></head><body>
+<div id="nav"><span id="n-home">Home</span><span id="n-lib">Library</span><span id="n-search" aria-label="Search">🔍</span></div>
+<input id="q" type="search" placeholder="Search games" style="display:none">
+<div id="rows"></div>
+<div id="dlg" role="dialog"><h1 id="dlg-title"></h1><button id="play">Play</button><button id="close">Close</button></div>
+<script>
+window.clicks=[]; window.pageSawPads=[];
+const games=[["Cyberpunk 2077","100001"],["Fortnite","100002"],["Hades","100003"],["Portal 2","100004"],["Celeste","100005"],
+ ["Doom","100006"],["Dota 2","100007"],["Hollow Knight","100008"],["Stardew Valley","100009"],["Terraria","100010"]];
+const rows=document.getElementById('rows');
+for(let r=0;r<2;r++){const row=document.createElement('div');row.className='row';
+ for(let c=0;c<5;c++){const [t,id]=games[r*5+c];const d=document.createElement('div');d.className='tile';d.innerHTML='<img alt="'+t+'">'+'<span>'+t+'</span>';
+  d.onclick=()=>{clicks.push(t);document.getElementById('dlg-title').textContent=t;document.getElementById('dlg').style.display='block';window.openId=id;};row.appendChild(d);}
+ rows.appendChild(row);}
+document.getElementById('close').onclick=()=>{document.getElementById('dlg').style.display='none';clicks.push('close')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.getElementById('dlg').style.display='none';clicks.push('esc')}});
+document.getElementById('n-search').onclick=()=>{const q=document.getElementById('q');q.style.display='block';clicks.push('search')};
+document.getElementById('play').onclick=async()=>{location.hash='#/streamer?cmsId='+window.openId;
+ await fetch('/v2/session?x=1',{method:'POST',body:JSON.stringify({sessionRequestData:{clientRequestMonitorSettings:[{widthInPixels:1280,heightInPixels:720,framesPerSecond:60}],metaData:[{key:'clientPhysicalResolution',value:'{}'}]}})});};
+// the player loading your library
+fetch('/graphql?requestType=panels&query=LIBRARY').then(r=>r.json()).then(j=>window.lib=j);
+setInterval(()=>{const p=navigator.getGamepads();pageSawPads.push(p.filter(Boolean).length)},200);
+</script></body></html>

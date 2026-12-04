@@ -1,0 +1,505 @@
+'use strict';
+// GeForce NOW app: the controller (and on-screen keyboard) on NVIDIA's pages.
+// Runs next to each page, in a world of its own; page-hooks.js runs in the
+// page itself.
+//
+// In the menus (and on the sign-in pages):
+//   D-pad / left stick   move the green highlight to the next thing that way
+//   A                    select it (a text box opens the on-screen keyboard)
+//   B                    back (closes a popup first)
+//   Y                    search
+//   LB / RB              scroll up / down a screen
+//   LB + RB + LT + RT    add the highlighted game (or the game whose page is
+//                        open) to EmulationStation's list; again takes it off
+//                        (F8 on a keyboard does the same)
+// In a game the controller goes to the game; nothing here gets in the way.
+// Everywhere: hold View + Menu to close GeForce NOW.
+// On-screen keyboard: D-pad move, A type, X delete, Y capitals, LB/RB
+// symbols, Menu done, B close.
+// A real keyboard and mouse work as usual.
+const { ipcRenderer, webFrame } = require('electron');
+
+const boot = ipcRenderer.sendSync('gfn-boot') || {};
+const CFG = boot.cfg || { nav: true, exit: true, exitMs: 2000, pick: true };
+if (boot.hooks) { try { webFrame.executeJavaScript(boot.hooks); } catch (e) { /* ignore */ } }
+const log = msg => { try { ipcRenderer.send('gfn-log', String(msg)); } catch (e) { /* ignore */ } };
+
+// pages of games, from page-hooks.js, on to the app
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (e.source !== window || !d || d.__gfnGames !== true || typeof d.text !== 'string') return;
+  ipcRenderer.send('gfn-games-page', { url: d.url, key: d.key, library: !!d.library, text: d.text });
+});
+
+const ON_GFN = /(^|\.)(geforcenow\.com)$/i.test(location.hostname) || (!!location.port && /^(127\.0\.0\.1|localhost)$/.test(location.hostname));
+const ON_OFFLINE = location.protocol === 'data:';
+const GREEN = '#76b900';
+
+// ---------- looks ----------
+const CSS = `
+[data-gfn-focus]{outline:4px solid ${GREEN} !important;outline-offset:3px !important;box-shadow:0 0 0 7px rgba(118,185,0,.25) !important;border-radius:8px}
+[data-gfn=bar]{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646;background:rgba(10,12,8,.9);color:#eee;
+  font:600 16px/1.2 system-ui,sans-serif;padding:8px 18px;display:flex;gap:22px;justify-content:center;border:2px solid ${GREEN};
+  border-radius:10px;pointer-events:none;transition:opacity .4s;white-space:nowrap}
+[data-gfn=bar] b{color:${GREEN}}
+[data-gfn=toast]{position:fixed;left:50%;top:6%;transform:translateX(-50%);z-index:2147483647;background:rgba(16,16,16,.94);color:#fff;
+  border:2px solid ${GREEN};border-radius:10px;padding:14px 26px;font:600 22px system-ui,sans-serif;pointer-events:none;transition:opacity .25s}
+[data-gfn=osk]{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);z-index:2147483647;background:#14170f;
+  border:3px solid ${GREEN};border-radius:14px;padding:12px;box-shadow:0 10px 40px rgba(0,0,0,.6);font:600 22px system-ui,sans-serif}
+[data-gfn=osk] .row{display:flex;gap:6px;justify-content:center;margin:6px 0}
+[data-gfn=osk] .k{min-width:52px;height:52px;padding:0 10px;border-radius:8px;background:#2a2f22;color:#eee;display:flex;
+  align-items:center;justify-content:center;cursor:pointer;user-select:none}
+[data-gfn=osk] .k.wide{min-width:120px}[data-gfn=osk] .k.space{min-width:300px}
+[data-gfn=osk] .k.on{background:${GREEN};color:#111}
+[data-gfn=osk] .k.lit{background:#cfe9a0;color:#111}
+[data-gfn=osk] .peek{color:#cfe9a0;font:500 18px system-ui;text-align:center;margin-bottom:4px;min-height:22px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:780px}`;
+function addStyle() {
+  if (document.querySelector('style[data-gfn]')) return;
+  const st = document.createElement('style');
+  st.setAttribute('data-gfn', 'style');
+  st.textContent = CSS;
+  (document.head || document.documentElement).appendChild(st);
+}
+// above the game when something is full screen (only that shows then)
+function host() { const f = document.fullscreenElement; return f && f.tagName !== 'VIDEO' ? f : document.body; }
+
+let toastEl = null, toastTimer = null;
+function toast(msg, ms) {
+  if (!document.body) return;
+  addStyle();
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.setAttribute('data-gfn', 'toast'); }
+  if (toastEl.parentNode !== host()) host().appendChild(toastEl);
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (toastEl) toastEl.style.opacity = '0'; }, ms || 3000);
+}
+ipcRenderer.on('gfn-toast', (e, msg, ms) => toast(msg, ms));
+
+// ---------- the hint bar (shown for a while after the controller is used) ----------
+let bar = null, barTimer = null;
+const PAGE_HINT = '<span><b>A</b> select</span><span><b>B</b> back</span><span><b>Y</b> search</span>' +
+  '<span><b>LB+RB+LT+RT</b> add to game list</span><span><b>hold View+Menu</b> close</span>';
+const SIGNIN_HINT = '<span><b>A</b> select</span><span><b>B</b> back</span><span><b>D-pad</b> move</span><span><b>hold View+Menu</b> close</span>';
+const OSK_HINT = '<span><b>A</b> type</span><span><b>X</b> delete</span><span><b>Y</b> capitals</span>' +
+  '<span><b>LB / RB</b> symbols</span><span><b>Menu</b> done</span><span><b>B</b> close keyboard</span>';
+function showBar(html, stay) {
+  if (!document.body || inGame) return;
+  addStyle();
+  if (!bar || !bar.isConnected) { bar = document.createElement('div'); bar.setAttribute('data-gfn', 'bar'); document.body.appendChild(bar); }
+  if (html) bar.innerHTML = html;
+  bar.style.opacity = '1';
+  clearTimeout(barTimer);
+  if (!stay) barTimer = setTimeout(() => { if (bar && !osk.isOpen) bar.style.opacity = '0'; }, 6000);
+}
+function hideBar() { if (bar) bar.style.opacity = '0'; }
+const pageHint = () => (ON_GFN ? PAGE_HINT : SIGNIN_HINT);
+
+// ---------- in a game? ----------
+// The stream is its own page of the player (#/streamer); a big video
+// playing full screen counts too.
+let inGame = false;
+function checkGame() {
+  let now = /streamer/i.test(location.hash);
+  if (!now && document.fullscreenElement) {
+    // the stream asks for full screen; a big video in it is the game
+    const v = document.fullscreenElement.tagName === 'VIDEO' ? document.fullscreenElement : document.fullscreenElement.querySelector('video');
+    if (v) {
+      const r = v.getBoundingClientRect();
+      now = r.width * r.height > window.innerWidth * window.innerHeight * 0.5;
+    }
+  }
+  if (now !== inGame) {
+    inGame = now;
+    log(inGame ? 'in a game: the controller goes to the game' : 'back in the menus: the controller moves the highlight');
+    if (inGame) { hideBar(); osk.isOpen && osk.close(); mark(null); }
+  }
+  const want = inGame || !CFG.nav ? 'on' : 'off';
+  if (document.documentElement.getAttribute('data-gfn-pads') !== want) document.documentElement.setAttribute('data-gfn-pads', want);
+}
+
+// ---------- what can be selected ----------
+const SELECTABLE = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],' +
+  '[role=option],[role=checkbox],[role=switch],[role=radio],[role=gridcell],[tabindex]:not([tabindex="-1"])';
+function visible(el) {
+  if (!el || el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 8 || r.height < 8) return false;
+  const s = getComputedStyle(el);
+  return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05;
+}
+// what's on top: a popup (dialog) has the selection to itself
+function scope() {
+  const dialogs = Array.from(document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open],.cdk-overlay-pane,.mat-dialog-container,.mat-mdc-dialog-container'))
+    .filter(visible);
+  return dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+}
+let cache = null, cacheAt = 0;
+function selectables() {
+  const now = Date.now();
+  if (cache && now - cacheAt < 250) return cache;
+  const root = scope();
+  const set = new Set(Array.from(root.querySelectorAll(SELECTABLE)));
+  // NVIDIA's game tiles and menu items are often plain boxes you click:
+  // anything with a pointer cursor counts (the outermost of a stack)
+  if (ON_GFN) {
+    for (const el of root.querySelectorAll('div,li,span,img,section,article,figure,[class*=tile],[class*=card]')) {
+      if (set.has(el)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.cursor !== 'pointer') continue;
+      const p = el.parentElement;
+      if (p && getComputedStyle(p).cursor === 'pointer') continue;
+      set.add(el);
+    }
+  }
+  cache = Array.from(set).filter(el => !el.closest('[data-gfn]') && visible(el))
+    // the outermost of nested selectables (a tile, not the picture in it)
+    .filter((el, i, all) => !all.some(o => o !== el && o.contains(el) && o.matches(SELECTABLE + ',div,li,section,article,figure') && rectNear(o, el)));
+  cacheAt = now;
+  return cache;
+}
+function rectNear(a, b) {
+  const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+  return r.width * r.height < s.width * s.height * 2.2;
+}
+function isTextBox(el) {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.isContentEditable) return true;
+  if (el.tagName !== 'INPUT') return false;
+  const t = (el.getAttribute('type') || 'text').toLowerCase();
+  return ['text', 'email', 'password', 'search', 'tel', 'number', 'url', ''].includes(t);
+}
+
+let cur = null;
+function mark(el) {
+  if (cur && cur !== el) cur.removeAttribute('data-gfn-focus');
+  cur = el;
+  if (!el) return;
+  el.setAttribute('data-gfn-focus', '');
+  try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+}
+function centre(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r }; }
+function firstOnScreen(all) {
+  const onScreen = all.filter(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; });
+  const list = onScreen.length ? onScreen : all;
+  return list.slice().sort((a, b) => { const x = centre(a), y = centre(b); return (x.y - y.y) || (x.x - y.x); })[0];
+}
+// the nearest thing that way (dx, dy), favouring ones in line with this one
+function move(dx, dy) {
+  cache = null;
+  const all = selectables();
+  if (!all.length) return;
+  if (!cur || !cur.isConnected || !visible(cur) || !all.includes(cur)) { mark(firstOnScreen(all)); return; }
+  const a = centre(cur);
+  let best = null, bestScore = Infinity;
+  for (const el of all) {
+    if (el === cur) continue;
+    const b = centre(el);
+    const ax = b.x - a.x, ay = b.y - a.y;
+    const along = ax * dx + ay * dy;
+    if (along <= 6) continue;
+    // overlapping in the other direction (same row / column) is best
+    const overlap = dx ? Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) : Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+    const across = Math.abs(ax * dy - ay * dx);
+    const score = along + (overlap > 0 ? across * 0.3 : across * 3 + 400);
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (best) mark(best);
+  else if (dy) window.scrollBy({ top: dy * innerHeight * 0.6, behavior: 'smooth' });
+}
+
+function click(el) {
+  const r = el.getBoundingClientRect();
+  const o = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, view: window };
+  try {
+    el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerType: 'mouse', isPrimary: true }, o)));
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    el.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerType: 'mouse', isPrimary: true }, o)));
+    el.dispatchEvent(new MouseEvent('mouseup', o));
+  } catch (e) { /* ignore */ }
+  el.click();
+}
+function press(el) {
+  if (!el) return;
+  if (isTextBox(el)) { osk.open(el); return; }
+  if (el.tagName === 'SELECT') {
+    el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
+  click(el);
+  cache = null;
+}
+function key(name, code, target) {
+  const o = { key: name, code: code || name, keyCode: { Escape: 27, Enter: 13, Backspace: 8 }[name] || 0, bubbles: true, cancelable: true };
+  const t = target || document.activeElement || document.body;
+  t.dispatchEvent(new KeyboardEvent('keydown', o));
+  t.dispatchEvent(new KeyboardEvent('keyup', o));
+}
+function back() {
+  if (scope() !== document.body) { key('Escape'); setTimeout(() => { cache = null; }, 200); return; }
+  const atHome = ON_GFN && /#\/?(layout\/)?(games)?\/?$/i.test(location.hash || '#/');
+  if (!atHome && history.length > 1) history.back();
+}
+function search() {
+  const box = Array.from(document.querySelectorAll('input[type=search],input[placeholder*="earch" i],input[aria-label*="earch" i]')).find(visible);
+  if (box) { mark(box); osk.open(box); return; }
+  const btn = Array.from(document.querySelectorAll('[aria-label*="earch" i],[title*="earch" i],[class*=search i]')).find(el => visible(el) && !isTextBox(el));
+  if (btn) { click(btn); setTimeout(() => { const b = Array.from(document.querySelectorAll('input')).find(i => visible(i) && isTextBox(i)); if (b) { mark(b); osk.open(b); } }, 500); }
+}
+
+// ---------- typing into the page's boxes (so the page's own code sees it) ----------
+function setValue(el, v) {
+  if (el.isContentEditable) { el.textContent = v; el.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const valueOf = el => (el.isContentEditable ? el.textContent : el.value) || '';
+function typeChar(el, ch) {
+  const o = { key: ch, bubbles: true, cancelable: true };
+  el.dispatchEvent(new KeyboardEvent('keydown', o));
+  setValue(el, valueOf(el) + ch);
+  el.dispatchEvent(new KeyboardEvent('keyup', o));
+}
+function deleteChar(el) {
+  const o = { key: 'Backspace', code: 'Backspace', keyCode: 8, bubbles: true, cancelable: true };
+  el.dispatchEvent(new KeyboardEvent('keydown', o));
+  setValue(el, valueOf(el).slice(0, -1));
+  el.dispatchEvent(new KeyboardEvent('keyup', o));
+}
+
+// ---------- the on-screen keyboard ----------
+const LAYOUTS = {
+  letters: ['1234567890', 'qwertyuiop', 'asdfghjkl@', 'zxcvbnm.-_'],
+  symbols: ['1234567890', '!#$%&*+=?/', '\'"()[]{}<>', '~^`|\\:;,.@'],
+};
+const SHIFT = '⇧', DEL = '⌫', SPACE = 'space', DONE = 'Done', DOTCOM = '.com', SYM = '#+=', ABC = 'abc';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const osk = {
+  el: null, target: null, isOpen: false, upper: false, layout: 'letters', r: 1, c: 0, grid: [],
+  open(target) {
+    this.target = target;
+    this.isOpen = true;
+    addStyle();
+    if (!this.el || !this.el.isConnected) {
+      this.el = document.createElement('div');
+      this.el.setAttribute('data-gfn', 'osk');
+      this.el.addEventListener('mousedown', e => e.preventDefault());   // the box keeps its focus
+      this.el.addEventListener('click', e => {
+        const k = e.target.closest('.k');
+        if (k) { this.r = +k.dataset.r; this.c = +k.dataset.c; this.pressKey(this.grid[this.r][this.c]); }
+      });
+      document.body.appendChild(this.el);
+    }
+    this.el.style.display = '';
+    this.r = 1; this.c = 0;
+    this.render();
+    try { target.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    target.scrollIntoView({ block: 'center' });
+    showBar(OSK_HINT, true);
+  },
+  close() {
+    this.isOpen = false;
+    if (this.el) this.el.style.display = 'none';
+    showBar(pageHint());
+  },
+  render() {
+    const rows = LAYOUTS[this.layout].map(row => row.split('').map(ch => (this.upper && this.layout === 'letters' ? ch.toUpperCase() : ch)));
+    rows.push([SHIFT, this.layout === 'letters' ? SYM : ABC, SPACE, DOTCOM, DEL, DONE]);
+    this.grid = rows;
+    this.r = Math.min(this.r, rows.length - 1);
+    this.c = Math.min(this.c, rows[this.r].length - 1);
+    const t = this.target;
+    const v = t ? valueOf(t) : '';
+    const shown = t && t.type === 'password' ? '•'.repeat(v.length) : v;
+    let h = `<div class="peek">${esc(shown) || '&nbsp;'}</div>`;
+    rows.forEach((row, r) => {
+      h += '<div class="row">' + row.map((k, c) => {
+        const cls = ['k'];
+        if ([SHIFT, SYM, ABC, DEL, DONE, DOTCOM].includes(k)) cls.push('wide');
+        if (k === SPACE) cls.push('space');
+        if (r === this.r && c === this.c) cls.push('on');
+        if (k === SHIFT && this.upper) cls.push('lit');
+        return `<div class="${cls.join(' ')}" data-r="${r}" data-c="${c}">${esc(k)}</div>`;
+      }).join('') + '</div>';
+    });
+    this.el.innerHTML = h;
+  },
+  move(dr, dc) {
+    if (dr) {
+      const from = this.grid[this.r].length;
+      this.r = (this.r + dr + this.grid.length) % this.grid.length;
+      this.c = Math.min(this.grid[this.r].length - 1, Math.round(this.c * this.grid[this.r].length / from));
+    }
+    if (dc) this.c = (this.c + dc + this.grid[this.r].length) % this.grid[this.r].length;
+    this.render();
+  },
+  pressKey(k) {
+    const t = this.target;
+    if (!t || !t.isConnected) { this.close(); return; }
+    if (k === SHIFT) this.upper = !this.upper;
+    else if (k === SYM) this.layout = 'symbols';
+    else if (k === ABC) this.layout = 'letters';
+    else if (k === DEL) deleteChar(t);
+    else if (k === DONE) { this.done(); return; }
+    else if (k === SPACE) typeChar(t, ' ');
+    else if (k === DOTCOM) { for (const ch of '.com') typeChar(t, ch); }
+    else { typeChar(t, k); if (this.upper && this.layout === 'letters') this.upper = false; }
+    this.render();
+  },
+  // Done: the next box, or (the last one) send the form / press Enter
+  done() {
+    const t = this.target;
+    this.close();
+    if (!t || !t.isConnected) return;
+    cache = null;
+    const boxes = selectables().filter(isTextBox);
+    const next = boxes[boxes.indexOf(t) + 1];
+    if (next && t.type !== 'search') { mark(next); osk.open(next); return; }
+    const form = t.form;
+    const submit = form ? form.querySelector('button[type=submit],input[type=submit],button:not([type])') : null;
+    if (submit && visible(submit)) { mark(submit); click(submit); }
+    else { key('Enter', 'Enter', t); if (form && form.requestSubmit) { try { form.requestSubmit(); } catch (e) { /* ignore */ } } }
+  },
+};
+
+// ---------- Games I pick ----------
+function pickNow() {
+  if (!CFG.pick) return;
+  const m = /[?&]cmsId=(\d+)/.exec(location.hash + location.search);
+  const titles = [];
+  const add = s => { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s && s.length < 150 && !titles.includes(s)) titles.push(s); };
+  const fromEl = el => {
+    // the highlighted thing and what's wrapped closely round it (not the whole row)
+    const area = r => r.width * r.height;
+    const own = area(el.getBoundingClientRect()) || 1;
+    for (let e = el, n = 0; e && n < 4 && area(e.getBoundingClientRect()) <= own * 2.5; e = e.parentElement, n++) {
+      add(e.getAttribute && e.getAttribute('aria-label'));
+      add(e.getAttribute && e.getAttribute('title'));
+      for (const img of e.querySelectorAll ? e.querySelectorAll('img[alt]') : []) add(img.alt);
+      const firstLine = (e.innerText || '').split('\n').map(s => s.trim()).filter(Boolean)[0];
+      add(firstLine);
+    }
+  };
+  if (cur && cur.isConnected) fromEl(cur);
+  // a game's page (or details popup) open: its heading
+  const sc = scope();
+  for (const h of sc.querySelectorAll('h1,h2,[class*=title i]')) { if (visible(h)) { add(h.innerText); if (titles.length > 12) break; } }
+  ipcRenderer.send('gfn-pick', { cms: m ? m[1] : '', title: document.title.replace(/\s*[|–-]\s*GeForce NOW.*$/i, ''), titles });
+}
+ipcRenderer.on('gfn-pick-now', pickNow);
+
+// tests only: a stand-in controller the test presses (window.postMessage)
+let testPad = null;
+if (CFG.testPad) {
+  testPad = { id: 'test', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.source === window && d && Array.isArray(d.__gfnTestPad)) testPad.buttons.forEach((x, i) => { x.pressed = d.__gfnTestPad.includes(i); x.value = x.pressed ? 1 : 0; });
+  });
+}
+
+// ---------- the controller ----------
+// standard mapping: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 12-15 D-pad
+const held = {};
+let exitSince = 0, exitSent = false, comboUsed = false, lastMove = 0, firstAt = 0, lastDir = '', pickDone = false;
+function edge(i, on) { const was = held[i]; held[i] = on; return on && !was; }
+function button(i) {
+  if (ON_OFFLINE) { if (i === 0) ipcRenderer.send('gfn-retry'); return; }
+  if (osk.isOpen) {
+    if (i === 0) osk.pressKey(osk.grid[osk.r][osk.c]);
+    else if (i === 1) osk.close();
+    else if (i === 2) osk.pressKey(DEL);
+    else if (i === 3) osk.pressKey(SHIFT);
+    else if (i === 4 || i === 5) osk.pressKey(osk.layout === 'letters' ? SYM : ABC);
+    else if (i === 9) osk.done();
+    return;
+  }
+  showBar(pageHint());
+  if (i === 0) { if (cur && cur.isConnected && visible(cur)) press(cur); else move(0, 1); }
+  else if (i === 1) back();
+  else if (i === 3 && ON_GFN) search();
+  else if (i === 4) window.scrollBy({ top: -innerHeight * 0.8, behavior: 'smooth' });
+  else if (i === 5) window.scrollBy({ top: innerHeight * 0.8, behavior: 'smooth' });
+}
+function direction(d) {
+  showBar(osk.isOpen ? OSK_HINT : pageHint(), osk.isOpen);
+  const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[d];
+  if (osk.isOpen) osk.move(dy, dx);
+  else move(dx, dy);
+}
+function poll() {
+  checkGame();
+  let pads = [];
+  try { pads = testPad ? [testPad] : (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).filter(Boolean); } catch (e) { pads = []; }
+  const b = i => pads.some(p => p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5));
+  const ax = i => pads.reduce((m, p) => (Math.abs(p.axes[i] || 0) > Math.abs(m) ? p.axes[i] : m), 0);
+  // hold View + Menu: close GeForce NOW (in a game too)
+  if (CFG.exit && b(8) && b(9)) {
+    comboUsed = true;
+    exitSince = exitSince || Date.now();
+    if (!exitSent && Date.now() - exitSince > 400 && Date.now() - exitSince < 500) toast('Keep holding View + Menu to close GeForce NOW', CFG.exitMs);
+    if (!exitSent && Date.now() - exitSince >= CFG.exitMs) { exitSent = true; ipcRenderer.send('gfn-quit', 'View + Menu held'); }
+  } else exitSince = 0;
+  // LB + RB + LT + RT: add / take off this game (in the menus)
+  const four = b(4) && b(5) && b(6) && b(7);
+  if (four && !pickDone && !inGame) { pickDone = true; comboUsed = true; pickNow(); }
+  if (!b(4) && !b(5) && !b(6) && !b(7)) pickDone = false;
+  if (!inGame && CFG.nav) {
+    for (const i of [0, 1, 2, 3, 4, 5, 9]) {
+      const down = edge(i, b(i));
+      if (down && !(b(8) && b(9)) && !(b(4) && b(5))) button(i);
+    }
+    let dir = '';
+    if (b(12) || ax(1) < -0.6) dir = 'up';
+    else if (b(13) || ax(1) > 0.6) dir = 'down';
+    else if (b(14) || ax(0) < -0.6) dir = 'left';
+    else if (b(15) || ax(0) > 0.6) dir = 'right';
+    const now = Date.now();
+    if (dir && dir !== lastDir) { direction(dir); firstAt = lastMove = now; }
+    else if (dir && now - firstAt > 400 && now - lastMove > 110) { direction(dir); lastMove = now; }
+    lastDir = dir;
+  } else {
+    for (let i = 0; i < 16; i++) held[i] = b(i);
+  }
+  setTimeout(() => requestAnimationFrame(poll), 16);
+}
+
+// ---------- a real keyboard and the mouse ----------
+document.addEventListener('keydown', e => {
+  if (!e.isTrusted || !osk.isOpen) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); osk.close(); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); osk.done(); }
+}, true);
+document.addEventListener('mousemove', e => { if (e.isTrusted && (e.movementX || e.movementY) && cur && !osk.isOpen) mark(null); }, { passive: true });
+// sign-in pages: a text box the page puts you in gets the keyboard
+document.addEventListener('focusin', e => {
+  if (ON_GFN || inGame || !CFG.nav) return;
+  if (e.target.closest && e.target.closest('[data-gfn=osk]')) return;
+  if (isTextBox(e.target) && !osk.isOpen && e.target !== osk.target) { mark(e.target); osk.open(e.target); }
+});
+
+// ---------- start ----------
+function start() {
+  addStyle();
+  if (CFG.nav && !ON_OFFLINE) showBar(pageHint());
+  requestAnimationFrame(poll);
+  if (!ON_GFN && CFG.nav && !ON_OFFLINE) {
+    // a sign-in page: its first box gets the keyboard (also when it's built after loading)
+    let tries = 0;
+    const t = setInterval(() => {
+      tries++;
+      if (osk.isOpen || tries > 40) { clearInterval(t); return; }
+      cache = null;
+      const box = selectables().find(isTextBox);
+      if (box) { mark(box); osk.open(box); clearInterval(t); }
+    }, 500);
+  }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+window.addEventListener('hashchange', () => { cache = null; });

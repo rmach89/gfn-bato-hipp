@@ -1,0 +1,72 @@
+// Drives the app (app/) against a stand-in GeForce NOW site with a pretend controller.
+// Run: python3 server.py 8765 /tmp/gfn-posts.log &  then  xvfb-run node test.js
+// GFN_TEST_ELECTRON: an Electron whose resources/app is a link to system/add-ons/gfn/app.
+const { _electron: electron } = require(process.env.PLAYWRIGHT || 'playwright');
+const fs = require('fs');
+const H = '/tmp/gfnhome';
+(async () => {
+  const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+  const app = await electron.launch({
+    executablePath: process.env.GFN_TEST_ELECTRON || '/tmp/rt/electron',
+    args: ['--no-sandbox', ...(process.env.GAME ? ['--gfn-game=' + process.env.GAME] : [])],
+    env: Object.assign({}, process.env, { GFN_HOME: H, GFN_APP_LOG: H + '/gfn.log', GFN_TEST_HOST: '127.0.0.1:8765', GFN_TEST_HOMEPAGE: 'http://127.0.0.1:8765/mall/', GFN_TEST_PAD: '1' }),
+  });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForTimeout(1200);
+  const pad = async (...b) => { await page.evaluate(b => window.postMessage({ __gfnTestPad: b }, '*'), b); await page.waitForTimeout(90); await page.evaluate(() => window.postMessage({ __gfnTestPad: [] }, '*')); await page.waitForTimeout(150); };
+  const focused = () => page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? (e.innerText || e.id || e.tagName).trim() : null; });
+  if (process.env.GAME) { ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url()); await app.close(); return; }
+  ok(await page.evaluate(() => navigator.userAgent.includes(' Edg/')), 'introduced as Edge');
+  await pad(13);
+  ok(await focused() === 'Home', 'first press highlights the first thing: ' + await focused());
+  await pad(13); ok(await focused() === 'Cyberpunk 2077', 'down: first game tile: ' + await focused());
+  await pad(15); ok(await focused() === 'Fortnite', 'right: next tile: ' + await focused());
+  await pad(13); ok(await focused() === 'Dota 2', 'down: tile below: ' + await focused());
+  await pad(14); await pad(12); ok(await focused() === 'Cyberpunk 2077', 'left, up: ' + await focused());
+  ok(Math.max(...await page.evaluate(() => window.pageSawPads)) === 0, 'the page doesn\'t see the controller in the menus');
+  // pick: the highlighted game (known from the library page)
+  await pad(4, 5, 6, 7);
+  await page.waitForTimeout(300);
+  let picked = []; //(fs.readFileSync(H + '/picked-games.json', 'utf8'));
+  ok(!fs.existsSync(H + '/picked-games.json'), 'a game NVIDIA hasn\'t listed yet isn\'t picked by mistake');
+  await pad(15); await pad(15);
+  ok(await focused() === 'Hades', 'on Hades');
+  await pad(4, 5, 6, 7); await page.waitForTimeout(300);
+  picked = JSON.parse(fs.readFileSync(H + '/picked-games.json', 'utf8'));
+  ok(picked.some(g => g.title === 'Hades' && g.cms === '100003' && g.store === 'STEAM'), 'Hades picked with its ID from the library page');
+  await pad(4, 5, 6, 7); await page.waitForTimeout(300);
+  picked = JSON.parse(fs.readFileSync(H + '/picked-games.json', 'utf8'));
+  ok(!picked.some(g => g.title === 'Hades'), 'again: taken off');
+  const toast = await page.evaluate(() => (document.querySelector('[data-gfn=toast]') || {}).textContent);
+  ok(/Removed from your game list: Hades/.test(toast || ''), 'message on screen: ' + toast);
+  // A opens the game's popup; the highlight stays in it; B closes it
+  await pad(0);
+  ok((await page.evaluate(() => window.clicks)).includes('Hades'), 'A clicks the tile');
+  await pad(13); const inDlg = await focused(); ok(['Play', 'Close'].includes(inDlg), 'highlight stays in the popup: ' + inDlg);
+  await pad(1); ok((await page.evaluate(() => window.clicks)).includes('esc'), 'B closes the popup (Escape)');
+  // Y: search with the keyboard
+  await pad(3); await page.waitForTimeout(700);
+  ok(await page.evaluate(() => !!document.querySelector('[data-gfn=osk]') && document.querySelector('[data-gfn=osk]').style.display !== 'none'), 'Y: search box with the on-screen keyboard');
+  await pad(0); await pad(0);
+  ok(await page.evaluate(() => document.getElementById('q').value) === 'qq', 'typing into search');
+  await page.screenshot({ path: '/tmp/gfn-app-menus.png' });
+  await pad(1);
+  // into a game: open Hades again, Play
+  await pad(12); await pad(12); 
+  await page.evaluate(() => { document.querySelectorAll('.tile')[2].click(); document.getElementById('play').click(); });
+  await page.waitForTimeout(1200);
+  ok(await page.evaluate(() => document.documentElement.getAttribute('data-gfn-pads')) === 'on', 'in a game the page gets the controller');
+  const posts = fs.readFileSync('/tmp/gfn-posts.log', 'utf8').trim().split('\n').map(JSON.parse);
+  const sess = JSON.parse(posts[posts.length - 1].body).sessionRequestData;
+  ok(sess.clientRequestMonitorSettings[0].widthInPixels === 2560 && sess.clientRequestMonitorSettings[0].framesPerSecond === 120, 'session asks for 1440p 120: ' + JSON.stringify(sess.clientRequestMonitorSettings[0]));
+  ok(/Microsoft Edge/.test(posts[posts.length - 1].chua || ''), 'client hints say Edge: ' + posts[posts.length - 1].chua);
+  const pages = fs.readdirSync(H + '/library-pages');
+  ok(pages.some(n => n.startsWith('lib-')), 'library page kept: ' + pages.join(','));
+  // hold View + Menu: closes
+  await page.evaluate(() => window.postMessage({ __gfnTestPad: [8, 9] }, '*'));
+  const closed = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4500))]);
+  ok(closed, 'hold View + Menu closes the app');
+  if (!closed) await app.close();
+  console.log(fs.readFileSync(H + '/gfn.log', 'utf8'));
+})().catch(e => { console.error(e); process.exit(1); });

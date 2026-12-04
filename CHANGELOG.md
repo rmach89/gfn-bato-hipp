@@ -2,6 +2,21 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.0
+
+GeForce NOW now runs in an app of its own instead of NVIDIA's Flatpak app, like Xbox Cloud Gaming and Amazon Luna: NVIDIA's GeForce NOW web player in a fullscreen window, made for a controller.
+
+- **The whole app with a controller:** a green highlight in GeForce NOW's menus (D-pad moves, A selects, B back or close a popup, Y search, LB/RB scroll), and an on-screen keyboard for signing in and searching. In a game the controller goes straight to the game. Settings can turn the highlight off.
+- **Sign-in inside the app:** no separate sign-in window, no web browser, no link handler. The Flatpak, its runtime checks, the sign-in window and the link handler are gone.
+- **Add any game to EmulationStation's list:** LB + RB + LT + RT (or F8) on a game; again takes it off. New game list choice **Games I pick**; picked games are in every list but Off.
+- **Your library, reliably:** the app notes the pages of games GeForce NOW loads, so your Library's games reach the list (1.x read NVIDIA's app cache and could find none).
+- **Stream resolution and frame rate** in Settings (up to what your membership allows).
+- **Settings → Updates:** gets the newest add-on from this repository (settings, sign-in and picked games kept) and the newest engine, like Xbox Cloud Gaming. `GFN_TAG=<tag>` installs a pinned version that Updates then follows.
+- **Settings:** stream resolution, frame rate, controller highlight, the add-to-list combo, graphics acceleration (safe mode), Updates and Sign out. NVIDIA-app and sign-in-window items removed.
+- **Much smaller:** about 100 MB for the engine instead of 2–3 GB, and nothing when Xbox Cloud Gaming or Luna is installed (their engine is shared).
+- **64-bit ARM** (aarch64) is allowed by the installer now (not tested yet).
+- **From 1.x:** the update removes the old sign-in files and puts web links back on HippOS. NVIDIA's Flatpak app is left installed; the installer says how to remove it, and the uninstaller offers to.
+
 ## 1.0.1
 
 Fixes only.

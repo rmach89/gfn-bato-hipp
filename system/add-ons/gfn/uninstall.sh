@@ -2,9 +2,9 @@
 # Uninstaller for the GeForce NOW add-on on Batocera (and HippOS).
 # Run it in a terminal (F1 > Applications > xterm, or SSH):
 #     bash /userdata/system/add-ons/gfn/uninstall.sh
-# It asks whether to keep Launch Single Game, whether to keep NVIDIA's
-# GeForce NOW app (and your NVIDIA sign-in), and whether to keep the
-# settings for a reinstall. --all removes everything without asking.
+# It asks whether to keep Launch Single Game, whether to keep the app's
+# engine (and your NVIDIA sign-in), and whether to keep the settings for a
+# reinstall. --all removes everything without asking.
 # The "GeForce NOW Uninstaller" shortcut in F1 > Applications runs this in
 # a terminal window with --from-menu (waits for Enter at the end).
 # This file lives in the folder it may delete, so it's read whole first.
@@ -61,14 +61,16 @@ if [ -f "$ES/scripts/system-selected/launchsingle-arm.sh" ] || [ -f "$ES/scripts
     fi
 fi
 
-# NVIDIA's app (2-3 GB, with your NVIDIA sign-in): keep it?
+# the app's engine and your NVIDIA sign-in (and NVIDIA's Flatpak app from 1.x, if it's still here): keep them?
 remove_app=no
-if command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1; then
+old_fp=""
+command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1 && old_fp=" and NVIDIA's Flatpak app that 1.x used (2-3 GB)"
+if [ -d "$FILES/runtime" ] || [ -d "$FILES/app-profile" ] || [ -n "$old_fp" ]; then
     if [ "$ALL" = 1 ]; then
         remove_app=yes
     else
         echo
-        yes_no "Also remove NVIDIA's GeForce NOW app (about 2-3 GB, and your NVIDIA sign-in on this machine)?" n && remove_app=yes
+        yes_no "Also remove the app's engine (about 300 MB), your NVIDIA sign-in on this machine$old_fp?" n && remove_app=yes
     fi
 fi
 
@@ -97,7 +99,7 @@ if [ -d "$FILES" ]; then
         rm -rf "$FILES"
         say "Deleted $FILES."
     else
-        ( cd "$FILES" 2>/dev/null && rm -rf launchsingle store-icons signin-app signin-runtime signin-runtime.new signin-profile lib theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
+        ( cd "$FILES" 2>/dev/null && rm -rf launchsingle store-icons app update-staged signin-app signin-runtime signin-runtime.new signin-profile sandbox lib theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
             hippos-theme-files.txt added-to-list theme-installed.txt catalog-cache.json launchbox-index.json gamelist-state.json __pycache__ )
         cat > "$FILES/KEPT-FOR-REINSTALL.txt" <<'KEPT_EOF'
 The GeForce NOW add-on was uninstalled; its settings (config.json) were
@@ -111,7 +113,7 @@ fi
 echo
 say "Done. GeForce NOW has been removed from EmulationStation."
 [ "$remove_app" = no ] && command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/null 2>&1 \
-    && say "NVIDIA's app is still installed; remove it later with: flatpak uninstall com.nvidia.geforcenow"
+    && say "NVIDIA's Flatpak app (from 1.x) is still installed; remove it later with: flatpak uninstall --delete-data com.nvidia.geforcenow"
 if [ -z "$BUA" ] && command -v curl >/dev/null 2>&1; then
     setsid bash -c "sleep 2; curl -s -m 10 http://127.0.0.1:1234/reloadgames" < /dev/null > /dev/null 2>&1 &
     say "EmulationStation updates its carousel in a moment."

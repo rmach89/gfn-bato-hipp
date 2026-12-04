@@ -4,11 +4,11 @@
     <path>./GeForce NOW.gfn</path>
     <name> GeForce NOW</name>
     <sortname> GeForce NOW</sortname>
-    <desc>Play the PC games you own on Steam, Epic Games Store, Ubisoft Connect, Xbox and more, streamed from NVIDIA's GeForce RTX servers in the cloud. This is NVIDIA's official GeForce NOW app. Needs an NVIDIA account with a GeForce NOW membership (free or paid) and an internet connection (25 Mbps or faster recommended).
+    <desc>Play the PC games you own on Steam, Epic Games Store, Ubisoft Connect, Xbox and more, streamed from NVIDIA's GeForce RTX servers in the cloud. Needs an NVIDIA account with a GeForce NOW membership (free or paid) and an internet connection (25 Mbps or faster recommended).
 
-Hold View + Menu (Select + Start) for 2 seconds to close the app and come back here.
+The whole app works with a controller: the D-pad moves the green highlight, A selects, B goes back, Y searches, and an on-screen keyboard opens for signing in and searching. Press LB + RB + LT + RT on a game to add it to this list. Hold View + Menu (Select + Start) for 2 seconds to close GeForce NOW and come back here.
 
-Added to Batocera and HippOS by a community add-on (not made by NVIDIA).</desc>
+A community add-on for Batocera and HippOS that runs NVIDIA's GeForce NOW web player in its own window (not made by NVIDIA).</desc>
     <image>./images/gfn.png</image>
     <thumbnail>./images/gfn.png</thumbnail>
     <rating>1</rating>

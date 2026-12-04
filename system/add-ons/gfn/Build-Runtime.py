@@ -1,38 +1,38 @@
 #!/usr/bin/env python3
-"""Gets the GeForce NOW sign-in window's browser engine (Electron) ready:
-the same engine Xbox Cloud Gaming and Amazon Luna use.
+"""Gets the GeForce NOW app's browser engine (Electron) ready: the same
+engine Xbox Cloud Gaming and Amazon Luna use.
 
 If one is already on the machine (Xbox Cloud Gaming's or Luna's, on Batocera
 and HippOS alike, or an Electron installed on the system), it's used as it
-is, whatever its version: nothing is downloaded. The sign-in window gets its
-own folder made of hard links to that copy's files (no extra space, and it
-keeps working if that add-on updates or is removed), with its own app inside,
-so the other add-on's app isn't touched. Only when there's no Electron on the
+is, whatever its version: nothing is downloaded. The app gets its own folder
+made of hard links to that copy's files (no extra space, and it keeps
+working if that add-on updates or is removed), with its own app inside, so
+the other add-on's app isn't touched. Only when there's no Electron on the
 machine is one downloaded.
 
-  Signin-Engine.py           ready it (prints the path of the engine to run)
-  Signin-Engine.py --update  shared: use the copy that's there now (Xbox
+  Build-Runtime.py           ready it (prints the path of the engine to run)
+  Build-Runtime.py --update  shared: use the copy that's there now (Xbox
                              Cloud Gaming / Luna keep it up to date);
                              downloaded: get a newer one, if there is one
-  Signin-Engine.py --version say which engine version is here
-  Signin-Engine.py --remove  delete it (it's set up again the next time it's needed)
+  Build-Runtime.py --check   print {"have", "latest", "shared"} as JSON
+  Build-Runtime.py --version say which engine version is here
+  Build-Runtime.py --remove  delete it (it's set up again the next time it's needed)
 
 Electron comes from its official GitHub releases (about 100 MB, checked
 against Electron's published SHA-256 checksums): the newest version, or the
 one in config.json's "electron_version". The installer runs this, so it's
-ready before you first sign in. ("sign_in_engine_download": false stops it
-from downloading.) It's an engine for this one window, not a web browser:
-the window opens nothing but NVIDIA's sign-in pages and closes itself when
-you're signed in.
+ready before GeForce NOW first opens. ("engine_download": false stops it
+from downloading.) It's an engine for this one app, not a web browser: the
+app opens nothing but GeForce NOW and the sign-in services NVIDIA offers.
 """
 import hashlib, json, os, platform, shutil, stat, sys, tempfile, urllib.request, zipfile
 
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
-RUNTIME = os.path.join(FILES, "signin-runtime")
-APP = os.path.join(FILES, "signin-app")
+RUNTIME = os.path.join(FILES, "runtime")
+APP = os.path.join(FILES, "app")
 OFFICIAL = "https://github.com/electron/electron/releases/download/"
-UA = "gfn-signin-engine/1.0"
-STAMP = ".signin-from.json"
+UA = "gfn-bato-hipp/2.0"
+STAMP = ".engine-from.json"
 
 # Electron copies that may already be on the machine (the same folders on
 # Batocera and HippOS). GFN_SHARED_ENGINES (folders, ':'-separated) replaces
@@ -41,7 +41,7 @@ SHARED = [("Xbox Cloud Gaming", "/userdata/system/add-ons/xcloud/runtime"),
           ("Amazon Luna", "/userdata/system/add-ons/luna/runtime")]
 # what isn't shared: the other add-on's own app and notes
 NOT_SHARED = {os.path.join("resources", "app"), os.path.join("resources", "app.asar"),
-              os.path.join("resources", "default_app.asar"), ".built-from.json", STAMP}
+              os.path.join("resources", "default_app.asar"), ".built-from.json", ".signin-from.json", STAMP}
 
 
 def say(msg):
@@ -53,7 +53,7 @@ def get(url, accept="application/octet-stream"):
 
 
 def put_app(runtime):
-    """The sign-in window as the engine's app (resources/app); any other app out of the way."""
+    """The GeForce NOW app as the engine's app (resources/app); any other app out of the way."""
     res = os.path.join(runtime, "resources")
     os.makedirs(res, exist_ok=True)
     for name in ("app.asar", "default_app.asar", "app"):
@@ -138,10 +138,10 @@ def find_shared():
 
 
 def share(label, src, version):
-    """The sign-in window's folder made from an Electron already here: hard links
+    """The app's engine folder made from an Electron already here: hard links
     (no extra space; it keeps working if the other copy is updated or removed),
     else links for its data files and a copy of the engine itself, plus our app."""
-    tmpdir = tempfile.mkdtemp(prefix="signin-", dir=FILES)
+    tmpdir = tempfile.mkdtemp(prefix="engine-", dir=FILES)
     out = os.path.join(tmpdir, "runtime")
     linked_only = True
     try:
@@ -181,7 +181,7 @@ def share(label, src, version):
         os.rename(out, RUNTIME)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
-    say(f"The sign-in window uses the engine that's already here ({label}'s Electron {version or '?'}): nothing downloaded.")
+    say(f"GeForce NOW uses the engine that's already here ({label}'s Electron {version or '?'}): nothing downloaded.")
 
 
 def broken():
@@ -210,7 +210,7 @@ def wanted():
 def download(version=None):
     free_mb = shutil.disk_usage(FILES).free // (1 << 20)
     if free_mb < 400:
-        raise RuntimeError(f"only {free_mb} MB free; the sign-in window's engine needs about 400 MB for a moment")
+        raise RuntimeError(f"only {free_mb} MB free; the engine needs about 400 MB for a moment")
     version = version or wanted()
     name = f"electron-{version}-linux-{arch()}.zip"
     base = f"{OFFICIAL}{version}/"
@@ -219,11 +219,11 @@ def download(version=None):
     expected = next((l.split()[0].lower() for l in sums.splitlines() if len(l.split()) == 2 and l.split()[1].lstrip("*") == name), None)
     if not expected:
         raise RuntimeError(f"{name} isn't in Electron's checksums")
-    tmpdir = tempfile.mkdtemp(prefix="signin-", dir=FILES)
+    tmpdir = tempfile.mkdtemp(prefix="engine-", dir=FILES)
     try:
         zpath = os.path.join(tmpdir, name)
         h = hashlib.sha256()
-        say(f"Downloading the browser engine for the sign-in window (Electron {version}, about 100 MB)...")
+        say(f"Downloading the browser engine for GeForce NOW (Electron {version}, about 100 MB)...")
         with get(base + name) as r, open(zpath, "wb") as f:
             total, done, step = int(r.headers.get("Content-Length") or 0), 0, 0
             while True:
@@ -253,7 +253,7 @@ def download(version=None):
         put_app(out)
         shutil.rmtree(RUNTIME, ignore_errors=True)
         os.rename(out, RUNTIME)
-        with open(os.path.join(RUNTIME, ".signin-from.json"), "w") as f:
+        with open(os.path.join(RUNTIME, STAMP), "w") as f:
             json.dump({"downloaded": version}, f)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
@@ -264,28 +264,40 @@ def main():
         v, label = current(), stamp().get("shared")
         print((f"{v} (shared with {label})" if label else v) if v else "none")
         return 0 if v else 1
+    if "--check" in sys.argv[1:]:
+        found = find_shared()
+        out = {"have": current(), "shared": stamp().get("shared", "")}
+        if found:
+            out["latest"], out["shared_now"] = found[2], found[0]
+        else:
+            try:
+                out["latest"] = wanted()
+            except Exception as e:
+                out["error"] = str(e)
+        print(json.dumps(out))
+        return 0
     if "--update" in sys.argv[1:]:
         found = find_shared()
         if found:
             label, src, v = found
             st = stamp()
             if st.get("from") == src and current() == v and os.path.isfile(os.path.join(RUNTIME, "electron")):
-                say(f"The sign-in window uses {label}'s engine (Electron {v}), the newest one here. "
+                say(f"GeForce NOW uses {label}'s engine (Electron {v}), the newest one here. "
                     f"{label} keeps it up to date.")
             else:
                 share(label, src, v)
             return 0
         have, want = current(), wanted()
         if have and have == want:
-            say(f"The sign-in window's engine is up to date (Electron {have}).")
+            say(f"GeForce NOW's engine is up to date (Electron {have}).")
             return 0
-        say(f"Updating the sign-in window's engine: {have or 'none'} -> {want}")
+        say(f"Updating GeForce NOW's engine: {have or 'none'} -> {want}")
         download(want)
-        say(f"The sign-in window's engine is now Electron {want}.")
+        say(f"GeForce NOW's engine is now Electron {want}.")
         return 0
     if "--remove" in sys.argv[1:]:
         shutil.rmtree(RUNTIME, ignore_errors=True)
-        say("Removed the sign-in window's browser engine.")
+        say("Removed GeForce NOW's browser engine.")
         return 0
     exe = os.path.join(RUNTIME, "electron")
     found = find_shared()
@@ -294,15 +306,16 @@ def main():
         # an Electron is already here (or the one shared has changed): use it as it is
         share(*found)
     elif os.path.isfile(exe) and not broken():
-        put_app(RUNTIME)   # the sign-in window as this version has it
+        put_app(RUNTIME)   # the app as this version has it
     else:
         try:
-            allow = json.load(open(os.path.join(FILES, "config.json"))).get("sign_in_engine_download", True) is not False
+            c = json.load(open(os.path.join(FILES, "config.json")))
+            allow = c.get("engine_download", c.get("sign_in_engine_download", True)) is not False
         except Exception:
             allow = False
         if not allow:
             raise RuntimeError("its engine isn't here, and downloading it is turned off "
-                               "(\"sign_in_engine_download\": false in config.json)")
+                               "(\"engine_download\": false in config.json)")
         download()
     print(exe)
     return 0
@@ -312,5 +325,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:
-        say(f"The sign-in window couldn't be set up: {e}")
+        say(f"GeForce NOW's engine couldn't be set up: {e}")
         sys.exit(1)

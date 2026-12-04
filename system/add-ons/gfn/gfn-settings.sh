@@ -2,8 +2,7 @@
 # GeForce NOW Settings (F1 > Applications > GeForce NOW Settings, and in
 # EmulationStation's GeForce NOW list): the add-on's own settings. It opens
 # gfn-settings-ui.py, a fullscreen menu for the controller and the keyboard;
-# this text menu is what's left where that can't open (no pygame). The stream itself
-# (resolution, frame rate...) is set in NVIDIA's app, in its Settings.
+# this text menu is what's left where that can't open (no pygame).
 #   gfn-settings.sh             the menu (in this terminal)
 #   gfn-settings.sh --window    open it in a terminal window (the F1 shortcut)
 #   gfn-settings.sh --fullscreen   the whole screen (GeForce NOW Settings in
@@ -71,44 +70,42 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sw="$(get sign_in_window true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
-    if [ -x "$FILES/signin-runtime/electron" ]; then eng="ready, Electron $(python3 "$FILES/Signin-Engine.py" --version 2>/dev/null)"
-    elif grep -qE '"sign_in_engine_download": *false' "$CONFIG" 2>/dev/null; then eng="its engine isn't here and downloading is off"
-    elif [ -x /userdata/system/add-ons/xcloud/runtime/electron ] || [ -x /userdata/system/add-ons/luna/runtime/electron ] || command -v electron >/dev/null 2>&1; then eng="uses the Electron already here the next time it's needed (nothing to download)"
-    else eng="gets its engine the next time it's needed, about 100 MB"; fi
-    case "$gl" in library) gls="your GeForce NOW library" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
-    app="$(bash "$FILES/Setup-App.sh" --check 2>/dev/null | sed 's/^\[GeForce NOW\] //')"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
+    res="$(get stream_resolution auto)"; fps="$(get stream_fps auto)"; nav="$(get controller_nav true)"; gpu="$(get gpu_acceleration true)"
+    eng="$(python3 "$FILES/Build-Runtime.py" --version 2>/dev/null)"; [ -n "$eng" ] && [ "$eng" != none ] && eng="Electron $eng" || eng="engine set up the next time GeForce NOW opens"
+    case "$gl" in library) gls="your GeForce NOW library + picked games" ;; picked) gls="games I pick" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
     cat <<MENU
  ===================================================================
-   GeForce NOW Settings            (add-on v$(get version ?))
+   GeForce NOW Settings            (add-on v$(get version ?), $eng)
  ===================================================================
-   $app
 
    1  Game list in EmulationStation:   $gls
    2  3D game boxes:                   $([ "$b3" = false ] && echo off || echo on)
    3  Update the game list now
    4  Close the app with View + Menu:  $([ "$ex" = false ] && echo off || echo "on (hold $(get exit_hold_seconds 2) s)")
-   5  Update NVIDIA's GeForce NOW app
-   6  Sign-in window (no web browser): $([ "$sw" = false ] && echo off || echo "on ($eng)")
-   7  Update the sign-in window's engine
-   8  Show the last launch's log
-   9  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
-  10  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
+   5  Stream resolution:               $res
+   6  Frame rate:                      $fps
+   7  Controller in GeForce NOW menus: $([ "$nav" = false ] && echo "off (NVIDIA's own)" || echo on)
+   8  Graphics acceleration:           $([ "$gpu" = false ] && echo "off (safe mode)" || echo on)
+   9  Updates (add-on and engine)
+  10  Show the last launch's log
+  11  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
+  12  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
+  13  Sign out of GeForce NOW
    q  Quit
-
-   Stream quality, resolution and frame rate: in NVIDIA's app (Settings).
 MENU
     read -r -p " Choose: " c
     case "$c" in
         1)
             echo
-            echo "   l  Your GeForce NOW library (the games on the stores you've linked in the app)"
+            echo "   l  Your GeForce NOW library (open Library in GeForce NOW once), plus the games you pick"
+            echo "   p  Only the games you pick (LB + RB + LT + RT, or F8, in GeForce NOW)"
             echo "   f  Free-to-play games (no store account with the game needed)"
             echo "   b  Both: your library plus the free-to-play games"
             echo "   a  Every GeForce NOW game (thousands: takes a long time and a lot of space)"
             echo "   o  Off (just GeForce NOW itself)"
             read -r -p "   Game list: " g
-            case "$g" in l|L) v=library ;; f|F) v=free ;; b|B) v=library_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
+            case "$g" in l|L) v=library ;; p|P) v=picked ;; f|F) v=free ;; b|B) v=library_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
             set_value game_list "\"$v\""
             update_list "$v"
             ;;
@@ -118,21 +115,33 @@ MENU
             ;;
         3) update_list "$gl" ;;
         4) if [ "$ex" = false ]; then set_value exit_combo true; else set_value exit_combo false; fi ;;
-        5) echo; bash "$FILES/Setup-App.sh" --update; echo; read -r -p "Press Enter to go back. " _ ;;
-        6) if [ "$sw" = false ]; then set_value sign_in_window true; else set_value sign_in_window false; fi ;;
-        7) echo; python3 "$FILES/Signin-Engine.py" --update; echo; read -r -p "Press Enter to go back. " _ ;;
-        8) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
-        9)
+        5)
+            read -r -p "   Resolution (auto, 720p, 1080p, 1440p, 1600p, 4k, screen): " v
+            case "$v" in auto|720p|1080p|1440p|1600p|4k|screen) set_value stream_resolution "\"$v\"" ;; esac
+            ;;
+        6)
+            read -r -p "   Frame rate (auto, 30, 60, 120): " v
+            case "$v" in auto) set_value stream_fps '"auto"' ;; 30|60|120) set_value stream_fps "$v" ;; esac
+            ;;
+        7) if [ "$nav" = false ]; then set_value controller_nav true; else set_value controller_nav false; fi ;;
+        8) if [ "$gpu" = false ]; then set_value gpu_acceleration true; else set_value gpu_acceleration false; fi; rm -f "$FILES/gpu-state.json" ;;
+        9) echo; python3 "$FILES/gfn-update.py"; echo; read -r -p "Press Enter to go back. " _ ;;
+        10) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
+        11)
             if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
             python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
             ;;
-        10)
+        12)
             echo "A free key: steamgriddb.com > Preferences > API. Empty = no key."
             read -r -p "SteamGridDB key: " k
             k="$(echo "$k" | tr -cd 'A-Za-z0-9')"
             set_value steamgriddb_api_key "\"$k\""
             [ -n "$k" ] && python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import sgdb; print(sgdb.check_key(sys.argv[2])[1])" "$FILES" "$k"
             read -r -p "Enter to go on..." _
+            ;;
+        13)
+            read -r -p "   Sign out of GeForce NOW on this machine? [y/N] " a
+            case "$a" in y|Y) rm -rf "$FILES/app-profile"; echo "   Signed out." ; sleep 1 ;; esac
             ;;
         q|Q) exit 0 ;;
     esac

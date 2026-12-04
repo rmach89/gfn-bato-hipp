@@ -1,0 +1,327 @@
+'use strict';
+// GeForce NOW for Batocera and HippOS: NVIDIA's GeForce NOW web player
+// (play.geforcenow.com) in a fullscreen window of its own, made for a
+// controller. No web browser, no Flatpak.
+//
+//   electron <this folder> [--gfn-game=<GeForce NOW game ID>]
+//
+// What it adds to NVIDIA's player (preload.js does the controller side):
+//  - controller navigation of every menu, sign-in included, with an
+//    on-screen keyboard; in a game, the controller goes straight to the game
+//  - hold View + Menu to close; LB + RB + LT + RT (or F8) adds the game
+//    you're on to EmulationStation's list ("Games I pick"), again takes it off
+//  - the stream's resolution and frame rate (Settings), up to what your
+//    GeForce NOW membership allows
+//  - straight into a game from EmulationStation's list (--gfn-game)
+//  - the games your library shows are noted (library-pages/), so the game
+//    list can list them
+// Only NVIDIA's own sites and the sign-in services NVIDIA offers open here;
+// every other link and popup is blocked.
+//
+// Thanks to the GeForce NOW Electron (hmlendea/gfn-electron) and GeForce
+// Infinity (astralvixen/geforce-infinity) projects, whose findings (the
+// player's addresses, the browser it expects, the session request that
+// carries the resolution) this app builds on. Its code is its own.
+const { app, BrowserWindow, session, screen, ipcMain, globalShortcut } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const HOME = process.env.GFN_HOME || '/userdata/system/add-ons/gfn';
+const LOG = process.env.GFN_APP_LOG || '/userdata/system/logs/gfn.log';
+const VERSION = require('./package.json').version;
+const PAGES = path.join(HOME, 'library-pages');
+const PICKED = path.join(HOME, 'picked-games.json');
+const GPU_STATE = path.join(HOME, 'gpu-state.json');
+const HOMEPAGE = process.env.GFN_TEST_HOMEPAGE || 'https://play.geforcenow.com/mall/';
+const TEST_HOST = process.env.GFN_TEST_HOST || '';   // tests only: a local stand-in for NVIDIA's site
+
+function log(msg) {
+  const t = new Date(), p = n => String(n).padStart(2, '0');
+  const when = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
+  try { fs.appendFileSync(LOG, `${when}  app: ${msg}\n`); } catch (e) { /* ignore */ }
+}
+function readJson(f, dflt) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return dflt; } }
+function writeJson(f, v) {
+  const tmp = f + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(v, null, 2) + '\n');
+  fs.renameSync(tmp, f);
+}
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+// ---------- settings (config.json; F1 > Applications > GeForce NOW Settings) ----------
+const cfg = Object.assign({
+  stream_resolution: 'auto', stream_fps: 'auto', controller_nav: true,
+  exit_combo: true, exit_hold_seconds: 2, pick_combo: true, report_windows: false,
+  gpu_acceleration: true,
+}, readJson(path.join(HOME, 'config.json'), {}));
+const RES = { '720p': [1280, 720], '1080p': [1920, 1080], '1440p': [2560, 1440], '1600p': [2560, 1600], '4k': [3840, 2160] };
+
+// ---------- the graphics chip ----------
+// Hardware video decoding where the system has it. A graphics crash twice
+// in a row turns graphics acceleration off for the next start (it's tried
+// again after a start that ran fine for a minute).
+const gpu = readJson(GPU_STATE, { crashes: 0 });
+const isWayland = !!process.env.WAYLAND_DISPLAY;
+const enable = ['VaapiVideoDecoder', 'VaapiIgnoreDriverChecks', 'AcceleratedVideoDecodeLinuxGL', 'AcceleratedVideoDecodeLinuxZeroCopyGL'];
+const disable = ['UseChromeOSDirectVideoDecoder', 'MediaSessionService', 'HardwareMediaKeyHandling'];
+if (isWayland) { enable.push('WaylandWindowDecorations'); disable.push('Vulkan'); app.commandLine.appendSwitch('ozone-platform', 'wayland'); }
+app.commandLine.appendSwitch('enable-features', enable.join(','));
+app.commandLine.appendSwitch('disable-features', disable.join(','));
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-accelerated-video-decode');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+const gpuOff = cfg.gpu_acceleration === false || gpu.crashes >= 2 || process.argv.includes('--safe');
+if (gpuOff) app.disableHardwareAcceleration();
+
+// ---------- which sites may open ----------
+const ALLOWED = [
+  /(^|\.)nvidia\.com$/i, /(^|\.)nvidiagrid\.net$/i, /(^|\.)geforcenow\.com$/i, /(^|\.)geforce\.com$/i, /(^|\.)nvidia\.cn$/i,
+  // the sign-in services NVIDIA offers, and what their pages need
+  /(^|\.)google\.com$/i, /(^|\.)gstatic\.com$/i, /(^|\.)googleusercontent\.com$/i, /(^|\.)recaptcha\.net$/i,
+  /(^|\.)apple\.com$/i, /(^|\.)discord\.com$/i, /(^|\.)discordapp\.com$/i,
+  /(^|\.)live\.com$/i, /(^|\.)microsoftonline\.com$/i, /(^|\.)microsoft\.com$/i, /(^|\.)xbox\.com$/i,
+  /(^|\.)battle\.net$/i, /(^|\.)blizzard\.com$/i, /(^|\.)facebook\.com$/i, /(^|\.)fbcdn\.net$/i,
+  /(^|\.)epicgames\.com$/i, /(^|\.)steampowered\.com$/i, /(^|\.)steamcommunity\.com$/i,
+  /(^|\.)ubisoft\.com$/i, /(^|\.)ubi\.com$/i, /(^|\.)ea\.com$/i, /(^|\.)gog\.com$/i,
+  /(^|\.)hcaptcha\.com$/i, /(^|\.)arkoselabs\.com$/i, /(^|\.)cloudflare\.com$/i,
+];
+function allowed(url) {
+  let u;
+  try { u = new URL(url); } catch (e) { return false; }
+  if (TEST_HOST && u.host === TEST_HOST) return true;
+  if (u.protocol === 'about:' || u.protocol === 'data:' || u.protocol === 'blob:') return true;
+  return u.protocol === 'https:' && ALLOWED.some(re => re.test(u.hostname));
+}
+function where(url) { try { const u = new URL(url); if (u.protocol === 'data:') return 'the "can\'t connect" page'; return `${u.host}${u.pathname}${u.hash ? u.hash.split('?')[0] : ''}`; } catch (e) { return '?'; } }
+
+// ---------- the browser NVIDIA's player expects ----------
+// The player accepts Chrome and Edge on Linux; Electron is Chromium, but
+// says so. It's introduced as Edge of the same version (as GeForce NOW
+// Electron does), with matching "client hints".
+const CHROME = process.versions.chrome, MAJOR = CHROME.split('.')[0];
+const UA = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME} Safari/537.36 Edg/${CHROME}`;
+function setupSession(ses) {
+  ses.setUserAgent(UA);
+  ses.webRequest.onBeforeSendHeaders((d, cb) => {
+    const h = d.requestHeaders;
+    let host = '';
+    try { host = new URL(d.url).hostname; } catch (e) { /* ignore */ }
+    if (/(^|\.)(nvidia\.com|nvidiagrid\.net|geforcenow\.com|geforce\.com)$/i.test(host) || (TEST_HOST && d.url.includes('//' + TEST_HOST + '/'))) {
+      h['sec-ch-ua'] = `"Microsoft Edge";v="${MAJOR}", "Chromium";v="${MAJOR}", "Not_A Brand";v="24"`;
+      h['sec-ch-ua-mobile'] = '?0';
+      h['sec-ch-ua-platform'] = '"Linux"';
+      // (Settings: "Report Windows to the stream servers", off by default;
+      // GeForce Infinity found some stream options only offered to Windows)
+      if (cfg.report_windows && /(^|\.)nvidiagrid\.net$/i.test(host) && /\/v2\//.test(d.url)) {
+        h['nv-device-os'] = 'WINDOWS';
+        h['sec-ch-ua-platform'] = '"Windows"';
+      }
+    }
+    cb({ requestHeaders: h });
+  });
+  const ok = new Set(['fullscreen', 'pointerLock', 'keyboardLock', 'media', 'clipboard-sanitized-write']);
+  ses.setPermissionRequestHandler((wc, perm, cb, details) => cb(ok.has(perm) && allowed((details && details.requestingUrl) || wc.getURL())));
+  ses.setPermissionCheckHandler((wc, perm, origin) => ok.has(perm) && allowed(origin || ''));
+}
+
+// ---------- what the page gets at its very start (page-hooks.js) ----------
+function hookConfig() {
+  let size = null;
+  const r = String(cfg.stream_resolution || 'auto').toLowerCase();
+  if (RES[r]) size = RES[r];
+  else if (r === 'screen') {
+    const d = screen.getPrimaryDisplay();
+    size = [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)];
+  }
+  const fps = /^\d+$/.test(String(cfg.stream_fps)) ? Number(cfg.stream_fps) : 0;
+  return { width: size ? size[0] : 0, height: size ? size[1] : 0, fps, nav: cfg.controller_nav !== false };
+}
+const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8');
+ipcMain.on('gfn-boot', e => {
+  e.returnValue = {
+    hooks: `(${HOOKS_SRC})(${JSON.stringify(hookConfig())});`,
+    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD },
+  };
+});
+ipcMain.on('gfn-log', (e, msg) => log(String(msg).slice(0, 500)));
+
+// ---------- the games your library shows (for the game list) ----------
+// The player asks NVIDIA for its pages of games (GraphQL); the answers with
+// games in them are kept, newest 80, for Sync-GameList.py. Titles seen are
+// also remembered for "Games I pick".
+const known = new Map();   // lower-case title -> { cms, title, short, parent, store }
+function noteGames(obj, depth) {
+  if (!obj || depth > 40) return;
+  if (Array.isArray(obj)) { for (const x of obj) noteGames(x, depth + 1); return; }
+  if (typeof obj !== 'object') return;
+  if (Array.isArray(obj.variants) && obj.title) {
+    const vs = obj.variants.filter(v => v && /^\d+$/.test(String(v.id || '')));
+    const sel = vs.find(v => JSON.stringify(v).includes('"selected":true')) || vs[0];
+    if (sel) {
+      known.set(String(obj.title).toLowerCase().trim(), {
+        cms: String(sel.id), title: String(obj.title).trim(), short: String(sel.shortName || ''),
+        parent: String(obj.id || ''), store: String(sel.appStore || ''),
+      });
+    }
+  }
+  for (const k in obj) if (obj[k] && typeof obj[k] === 'object') noteGames(obj[k], depth + 1);
+}
+let pagesSaved = 0;
+ipcMain.on('gfn-games-page', (e, m) => {
+  if (!m || typeof m.text !== 'string' || m.text.length > 8e6) return;
+  let doc;
+  try { doc = JSON.parse(m.text); } catch (err) { return; }
+  noteGames(doc, 0);
+  try {
+    fs.mkdirSync(PAGES, { recursive: true });
+    const name = (m.library ? 'lib-' : 'page-') + crypto.createHash('sha1').update(String(m.key || m.url)).digest('hex').slice(0, 16) + '.json';
+    fs.writeFileSync(path.join(PAGES, name), m.text);
+    pagesSaved++;
+    if (pagesSaved === 1 || pagesSaved % 20 === 0) log(`noted ${pagesSaved} page(s) of games${m.library ? ' (your library)' : ''}; ${known.size} games known`);
+    const files = fs.readdirSync(PAGES).map(n => ({ n, t: fs.statSync(path.join(PAGES, n)).mtimeMs })).sort((a, b) => b.t - a.t);
+    for (const f of files.slice(80)) fs.rmSync(path.join(PAGES, f.n), { force: true });
+  } catch (err) { /* ignore */ }
+});
+
+// ---------- Games I pick (LB + RB + LT + RT, or F8) ----------
+function picked() { const v = readJson(PICKED, []); return Array.isArray(v) ? v : []; }
+ipcMain.on('gfn-pick', (e, m) => {
+  m = m || {};
+  let game = null;
+  if (/^\d+$/.test(String(m.cms || ''))) {
+    const byCms = [...known.values()].find(g => g.cms === String(m.cms));
+    game = byCms || { cms: String(m.cms), title: String(m.title || '').trim() || `Game ${m.cms}` };
+  }
+  if (!game) {
+    for (const t of (Array.isArray(m.titles) ? m.titles : [])) {
+      const g = known.get(String(t).toLowerCase().trim());
+      if (g) { game = g; break; }
+    }
+  }
+  if (!game) {
+    log(`pick: no game found here (${(m.titles || []).slice(0, 3).join(' | ') || 'nothing selected'})`);
+    e.sender.send('gfn-toast', 'Select a game first (or open its page), then press LB + RB + LT + RT');
+    return;
+  }
+  const list = picked();
+  const i = list.findIndex(g => String(g.cms) === game.cms);
+  if (i >= 0) {
+    list.splice(i, 1);
+    e.sender.send('gfn-toast', `Removed from your game list: ${game.title}`);
+    log(`pick: removed ${game.title} (${game.cms})`);
+  } else {
+    list.push(Object.assign({ added: new Date().toISOString() }, game));
+    e.sender.send('gfn-toast', `Added to your game list: ${game.title}`);
+    log(`pick: added ${game.title} (${game.cms})`);
+  }
+  try { writeJson(PICKED, list); fs.writeFileSync('/tmp/gfn-picked-changed', ''); } catch (err) { log(`pick: couldn't save (${err.message})`); }
+});
+
+// ---------- closing ----------
+let quitting = false;
+function quit(why) {
+  if (quitting) return;
+  quitting = true;
+  log(`closing (${why})`);
+  setTimeout(() => app.exit(0), 50);
+}
+ipcMain.on('gfn-quit', (e, why) => quit(String(why || 'controller')));
+
+// ---------- the window ----------
+let win = null;
+function guard(wc, isPopup) {
+  const check = (e, url) => {
+    if (!allowed(url)) { e.preventDefault(); log(`blocked: ${where(url)}`); wc.send('gfn-toast', 'That page isn\'t available in GeForce NOW here'); }
+  };
+  wc.on('will-navigate', check);
+  wc.on('will-redirect', check);
+  wc.setWindowOpenHandler(({ url }) => {
+    if (url !== 'about:blank' && !allowed(url)) {
+      log(`popup blocked: ${where(url)}`);
+      wc.send('gfn-toast', 'That page isn\'t available in GeForce NOW here');
+      return { action: 'deny' };
+    }
+    // NVIDIA's sign-in (and the services it offers) can open in a window
+    // of its own: fullscreen over the player, with the controller too
+    log(`opening a sign-in window: ${where(url)}`);
+    return { action: 'allow', overrideBrowserWindowOptions: windowOptions() };
+  });
+  wc.on('did-create-window', child => {
+    guard(child.webContents, true);
+    child.setAlwaysOnTop(true, 'screen-saver');
+    child.on('closed', () => { if (win && !win.isDestroyed()) win.focus(); });
+  });
+  wc.on('did-start-navigation', (e, u, inPlace, main) => {
+    const url = e && e.url !== undefined ? e.url : u;
+    const isMain = e && e.isMainFrame !== undefined ? e.isMainFrame : main;
+    if (isMain && url && !(e && e.isSameDocument)) log(`page: ${where(url)}`);
+  });
+  // GeForce NOW moves between its pages without loading (#/...): noted too
+  let lastRoute = '';
+  wc.on('did-navigate-in-page', (e, url, isMain) => {
+    if (!isMain) return;
+    const route = where(url);
+    if (route !== lastRoute) { lastRoute = route; log(`page: ${route}`); }
+  });
+  wc.on('did-fail-load', (e, code, desc, url, isMain) => {
+    if (isMain && code !== -3) { log(`couldn't open ${where(url)} (${desc})`); if (!isPopup) showOffline(wc, desc); }
+  });
+  wc.on('render-process-gone', (e, d) => log(`the page stopped (${d.reason})`));
+  wc.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F8') { e.preventDefault(); wc.send('gfn-pick-now'); }
+    else if (input.key === 'F5' && !input.control) { e.preventDefault(); wc.reload(); }
+  });
+}
+function windowOptions() {
+  const area = screen.getPrimaryDisplay().bounds;
+  return {
+    x: area.x, y: area.y, width: area.width, height: area.height, frame: false,
+    fullscreen: true, kiosk: true, backgroundColor: '#0b0d09', autoHideMenuBar: true, show: true,
+    title: 'GeForce NOW',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
+      backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+  };
+}
+function showOffline(wc, why) {
+  const html = `<html><body style="margin:0;background:#0b0d09;color:#eee;font:600 30px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">
+<div style="text-align:center"><div style="color:#76b900;font-size:44px;margin-bottom:18px">GeForce NOW can't be reached</div>
+<div style="font-weight:400;font-size:22px;color:#bbb">${String(why).replace(/[<&]/g, '')}<br><br>Check the internet connection.<br>A: try again &nbsp;·&nbsp; hold View + Menu: close</div></div></body></html>`;
+  wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+}
+ipcMain.on('gfn-retry', () => { if (win) win.loadURL(startUrl()).catch(() => {}); });
+
+const GAME_ARG = (process.argv.find(a => a.startsWith('--gfn-game=')) || '').split('=')[1] || '';
+function startUrl() {
+  if (/^\d+$/.test(GAME_ARG)) {
+    const base = HOMEPAGE.replace(/#.*$/, '');
+    return `${base}#/streamer?launchSource=GeForceNOW&cmsId=${GAME_ARG}`;
+  }
+  return HOMEPAGE;
+}
+
+app.whenReady().then(() => {
+  const ses = session.defaultSession;
+  setupSession(ses);
+  log(`GeForce NOW app ${VERSION} on Electron ${process.versions.electron} (Chromium ${CHROME}), ${isWayland ? 'Wayland' : 'X11'}` +
+      `${gpuOff ? ', graphics acceleration off' : ''}; stream: ${cfg.stream_resolution || 'auto'} @ ${cfg.stream_fps || 'auto'} fps` +
+      `; controller navigation ${cfg.controller_nav === false ? 'off' : 'on'}`);
+  win = new BrowserWindow(windowOptions());
+  guard(win.webContents, false);
+  win.on('closed', () => quit('window closed'));
+  const url = startUrl();
+  log(GAME_ARG ? `straight into game ${GAME_ARG}` : `opening ${where(url)}`);
+  win.loadURL(url).catch(() => {});
+  // the graphics settled: a crash count left from before is cleared
+  setTimeout(() => { if (gpu.crashes) { try { writeJson(GPU_STATE, { crashes: 0 }); } catch (e) { /* ignore */ } } }, 60000);
+});
+app.on('child-process-gone', (e, d) => {
+  if (d.type !== 'GPU' || d.reason === 'clean-exit') return;
+  const n = (gpu.crashes || 0) + 1;
+  log(`the graphics process stopped (${d.reason}); ${n >= 2 ? 'graphics acceleration will be off next time' : 'noted'}`);
+  try { writeJson(GPU_STATE, { crashes: n }); } catch (err) { /* ignore */ }
+});
+app.on('window-all-closed', () => quit('window closed'));
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ } });

@@ -62,12 +62,20 @@ def on(key, default=True):
 
 
 LIST_CHOICES = [
-    ("library", "Your library", "The games on the stores you've linked in NVIDIA's app."),
+    ("library", "Your library", "Your GeForce NOW library (open Library once in GeForce NOW), plus games you pick."),
+    ("picked", "Games I pick", "Only the games you add in GeForce NOW with LB + RB + LT + RT (or F8)."),
     ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
     ("off", "Off", "Just GeForce NOW itself in the list."),
 ]
+
+
+RES_CHOICES = ["auto", "720p", "1080p", "1440p", "1600p", "4k", "screen"]
+RES_NAMES = {"auto": "Auto (GeForce NOW decides)", "720p": "720p", "1080p": "1080p", "1440p": "1440p",
+             "1600p": "1600p (16:10)", "4k": "4K", "screen": "This screen's own"}
+FPS_CHOICES = ["auto", "30", "60", "120"]
+FPS_NAMES = {"auto": "Auto", "30": "30", "60": "60", "120": "120"}
 
 
 def list_label(v):
@@ -90,7 +98,9 @@ class App:
         self.choose_sel = 0
         self.task = None              # {"title", "lines", "done", "ok"}
         self.log_lines, self.log_top = [], 0
-        self.app_status = "Checking NVIDIA's app…"
+        self.app_status = "Checking the app's engine…"
+        self.last_dir = "ok"
+        self.signout_at = 0
         self.quit = False
         self.dirty = True
         self._fonts = {}
@@ -100,13 +110,14 @@ class App:
 
     # --- things that take a moment ---
     def _check_app(self):
+        ver = str(cfg().get("version", "?"))
         try:
-            out = subprocess.run(["bash", os.path.join(FILES, "Setup-App.sh"), "--check"],
-                                 capture_output=True, text=True, timeout=30).stdout
-            line = out.strip().splitlines()[-1] if out.strip() else "NVIDIA's app: not checked"
-            self.app_status = line.replace("[GeForce NOW] ", "")
+            out = subprocess.run([sys.executable, os.path.join(FILES, "Build-Runtime.py"), "--version"],
+                                 capture_output=True, text=True, timeout=30).stdout.strip()
+            eng = f"Electron {out}" if out and out != "none" else "engine not set up yet (it is the next time GeForce NOW opens)"
         except Exception:
-            self.app_status = "NVIDIA's app: couldn't check"
+            eng = "engine: couldn't check"
+        self.app_status = f"GeForce NOW add-on {ver} · {eng}"
         self.dirty = True
 
     def run_task(self, title, cmd, after=None):
@@ -166,9 +177,9 @@ class App:
                  "Show the games as 3D boxes with the GeForce NOW header and store badge.",
                  self.toggle_3d, "toggle"),
             Item("Update the game list now", None,
-                 "Read your library and NVIDIA's catalog again, with pictures.", lambda: self.update_list(), "action"),
+                 "Read your library, your picked games and NVIDIA's catalog again, with pictures.", lambda: self.update_list(), "action"),
             Item("Close the app with View + Menu", ("On (hold %s s)" % c.get("exit_hold_seconds", 2)) if on("exit_combo") else "Off",
-                 "Hold View + Menu (Select + Start) to close NVIDIA's app and come back here.",
+                 "Hold View + Menu (Select + Start) to close GeForce NOW and come back here.",
                  lambda: self.toggle("exit_combo"), "toggle"),
             Item("SteamGridDB key (more game art)", "Set" if str(c.get("steamgriddb_api_key") or "").strip() else "Not set",
                  "Fan-made covers, logos and backgrounds for games NVIDIA has no pictures for. Free key: steamgriddb.com > Preferences > API.",
@@ -177,22 +188,30 @@ class App:
                  "GeForce NOW Settings as the second entry in the GeForce NOW list.",
                  self.toggle_settings_entry, "toggle"),
         ]
-        if os.path.exists(os.path.join(FILES, "Signin-Engine.py")):
-            out += [
-                Item("Sign-in window (no web browser)", "On" if on("sign_in_window") else "Off",
-                     "Opens NVIDIA's sign-in page in the add-on's own fullscreen window.",
-                     lambda: self.toggle("sign_in_window"), "toggle"),
-                Item("Update the sign-in window's engine", None,
-                     "Uses the newest Electron here (Xbox Cloud Gaming's, Luna's) or downloads a newer one.",
-                     lambda: self.run_task("Updating the sign-in window's engine",
-                                           ["python3", os.path.join(FILES, "Signin-Engine.py"), "--update"]), "action"),
-            ]
         out += [
-            Item("Update NVIDIA's GeForce NOW app", None,
-                 "Get the newest version of NVIDIA's app and the newest runtime.",
-                 lambda: self.run_task("Updating NVIDIA's GeForce NOW app",
-                                       ["bash", os.path.join(FILES, "Setup-App.sh"), "--update"],
-                                       after=self._check_app), "action"),
+            Item("Stream resolution", RES_NAMES.get(str(c.get("stream_resolution", "auto")).lower(), "Auto"),
+                 "What GeForce NOW is asked to stream. Your membership decides the most you get (1440p and 4K need Ultimate).",
+                 lambda: self.cycle("stream_resolution", RES_CHOICES), "toggle"),
+            Item("Frame rate", FPS_NAMES.get(str(c.get("stream_fps", "auto")).lower(), "Auto"),
+                 "Frames per second asked for. 120 needs Performance or Ultimate, and a screen that shows it.",
+                 lambda: self.cycle("stream_fps", FPS_CHOICES), "toggle"),
+            Item("Controller in GeForce NOW's menus", "On" if on("controller_nav") else "Off (NVIDIA's own)",
+                 "On: D-pad moves a green highlight, A selects, B goes back, Y searches. Off: GeForce NOW reads the controller itself.",
+                 lambda: self.toggle("controller_nav"), "toggle"),
+            Item("Add games with LB + RB + LT + RT", "On" if on("pick_combo") else "Off",
+                 "In GeForce NOW, press all four on a game (or F8) to add it to EmulationStation's list; again to take it off.",
+                 lambda: self.toggle("pick_combo"), "toggle"),
+            Item("Graphics acceleration", "On" if on("gpu_acceleration") else "Off (safe mode)",
+                 "Turn off if the picture is black or broken. GeForce NOW turns it off by itself after two graphics crashes.",
+                 self.toggle_gpu, "toggle"),
+            Item("Updates (add-on and engine)", None,
+                 "Gets the newest add-on from GitHub (your settings and sign-in are kept) and the newest engine.",
+                 lambda: self.run_task("Updates", [sys.executable, os.path.join(FILES, "gfn-update.py")], after=self._check_app), "action"),
+            Item("Sign out of GeForce NOW", "Press A again to sign out" if time.time() - self.signout_at < 5 else None,
+                 "Forgets your NVIDIA sign-in on this machine. You sign in again the next time GeForce NOW opens.",
+                 self.sign_out, "action"),
+        ]
+        out += [
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
                  self.open_log, "action"),
             Item("Close Settings", None, "Back to EmulationStation.", self.close, "action"),
@@ -202,6 +221,32 @@ class App:
     # --- actions ---
     def toggle(self, key):
         set_cfg(key, not on(key))
+
+    def cycle(self, key, choices):
+        cur = str(cfg().get(key, choices[0])).lower()
+        i = choices.index(cur) if cur in choices else 0
+        i = (i - 1) % len(choices) if self.last_dir == "left" else (i + 1) % len(choices)
+        v = choices[i]
+        set_cfg(key, int(v) if v.isdigit() else v)
+
+    def toggle_gpu(self):
+        self.toggle("gpu_acceleration")
+        try:   # a fresh start for the crash count
+            os.remove(os.path.join(FILES, "gpu-state.json"))
+        except OSError:
+            pass
+
+    def sign_out(self):
+        if time.time() - self.signout_at > 5:
+            self.signout_at = time.time()
+            return
+        self.signout_at = 0
+        import shutil
+        shutil.rmtree(os.path.join(FILES, "app-profile"), ignore_errors=True)
+        self.task = {"title": "Sign out", "lines": ["Signed out: your NVIDIA sign-in was removed from this machine.",
+                                                     "GeForce NOW asks you to sign in the next time it opens."],
+                     "done": True, "ok": True, "start": time.time()}
+        self.screen = "task"
 
     def toggle_3d(self):
         self.toggle("game_list_3d")
@@ -292,6 +337,7 @@ class App:
                 self.sel = (self.sel + 1) % n
             elif b in ("ok", "right", "left") :
                 it = self.items()[self.sel]
+                self.last_dir = b
                 if b == "ok" or it.kind in ("toggle", "choose"):
                     it.action()
             elif b == "back":
@@ -495,11 +541,11 @@ class App:
         return d, x0, y0
 
     def draw_choose(self, im):
-        w, h = self.u(1100), self.u(720)
+        row = self.u(96)
+        w, h = self.u(1100), min(self.H - self.u(40), self.u(130) + len(LIST_CHOICES) * row + self.u(90))
         d, x0, y0 = self.panel(im, w, h)
         d.text((x0 + self.u(50), y0 + self.u(46)), "Game list in EmulationStation", font=self.font(self.u(40), True), fill=TEXT)
         cur = str(cfg().get("game_list", "library"))
-        row = self.u(96)
         for i, (k, name, help_) in enumerate(LIST_CHOICES):
             y = y0 + self.u(130) + i * row
             sel = i == self.choose_sel
@@ -704,7 +750,7 @@ def shots(outdir, size=(1920, 1080)):
     os.makedirs(outdir, exist_ok=True)
     a = App(size)
     time.sleep(0.5)   # let the app check finish first, so the line below stays
-    a.app_status = "NVIDIA's GeForce NOW app is installed (2.0.80, runtime 26.08)."
+    a.app_status = "GeForce NOW add-on 2.0.0 · Electron v39.2.4"
     a.draw().save(os.path.join(outdir, "1-main.png"))
     a.press("down"); a.press("down"); a.press("down")
     a.draw().save(os.path.join(outdir, "2-main-moved.png"))

@@ -11,6 +11,7 @@ into that game in NVIDIA's GeForce NOW app.
                              account with the game needed)
   Sync-GameList.py library_free  your library plus every free-to-play game
   Sync-GameList.py off       back to the single "GeForce NOW" entry
+The games you pick are in every list but "off".
   Sync-GameList.py          whatever config.json's "game_list" says
   Sync-GameList.py --if-due  the same, but only when the list is older than
                              "game_list_refresh_days" (the launcher runs this
@@ -24,9 +25,9 @@ default), the key art as the thumbnail and the hero picture as the
 background.
 
 Where the games come from (nothing is sent but the request for the list):
-  - your library: the GeForce NOW app keeps the pages it showed you in its
-    cache (~/.var/app/com.nvidia.geforcenow/...). The games you own on a
-    linked store are marked "selected" there.
+  - your library: the GeForce NOW app keeps the pages of games NVIDIA sent
+    it (library-pages/: the newest 80). The pages of your Library list your
+    games; elsewhere the games you own on a linked store are marked "selected".
   - all games and the details: NVIDIA's public game catalog
     (games.geforce.com/graphql, the one GeForce NOW's own pages use), with
     NVIDIA's plain list of supported games as a fallback.
@@ -64,13 +65,10 @@ PUBLIC_LIST = os.environ.get("GFN_PUBLIC_LIST_URL",
 STEAM_ART = os.environ.get("GFN_STEAM_ART_URLS",
                            "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{id}/library_600x900.jpg "
                            "https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg").split()
-FLATPAK_ID = "com.nvidia.geforcenow"
-# where the app keeps its pages (HOME is /userdata/system on Batocera, /userdata on HippOS)
-APP_STATE_DIRS = [p for p in os.environ.get("GFN_APP_STATE_DIRS", "").split(":") if p] or [
-    os.path.join(os.path.expanduser("~"), ".var/app", FLATPAK_ID, ".local/state/NVIDIA/GeForceNOW"),
-    "/userdata/system/.var/app/" + FLATPAK_ID + "/.local/state/NVIDIA/GeForceNOW",
-    "/userdata/.var/app/" + FLATPAK_ID + "/.local/state/NVIDIA/GeForceNOW",
-]
+# the pages of games the app noted (app/main.js), and the games you picked
+PAGES = os.environ.get("GFN_LIBRARY_PAGES", os.path.join(FILES, "library-pages"))
+PICKED = os.path.join(FILES, "picked-games.json")
+MODES = ("library", "picked", "all", "free", "library_free", "off")
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
 # the add-on's Settings, second in the list ("settings_in_list" in config.json).
@@ -242,27 +240,17 @@ def selected(variant):
 
 
 def library_games():
-    """{cmsId: game} for the games in your library, from the app's caches, and
-    how many cache files were read. Newest pages win (a game removed from the
-    library shows up unselected there)."""
-    roots = []
-    for base in APP_STATE_DIRS:
-        for sub in ("CefCache/Default/Service Worker/CacheStorage", "CefCache/Default/Cache/Cache_Data",
-                    "CefCache/Default/IndexedDB", "CefCache/Default/Local Storage"):
-            p = os.path.join(base, sub)
-            if os.path.isdir(p) and p not in roots:
-                roots.append(p)
+    """{cmsId: game} for the games in your library, from the pages the app
+    noted, how many pages were read, and whether there were any. Newest
+    pages win (a game taken out of the library shows up unselected there).
+    A page of your Library (lib-*.json) lists your games; on other pages
+    only the store copies marked "selected" count."""
     files = []
-    for r in roots:
-        for d, _, names in os.walk(r):
-            for n in names:
-                p = os.path.join(d, n)
-                try:
-                    st = os.stat(p)
-                except OSError:
-                    continue
-                if 0 < st.st_size < 40 * 1024 * 1024:
-                    files.append((st.st_mtime, p))
+    if os.path.isdir(PAGES):
+        for n in os.listdir(PAGES):
+            p = os.path.join(PAGES, n)
+            if n.endswith(".json") and os.path.isfile(p):
+                files.append((os.path.getmtime(p), p))
     files.sort()
     seen = {}
     read = 0
@@ -275,25 +263,76 @@ def library_games():
         if b'"variants"' not in raw:
             continue
         read += 1
-        text = raw.decode("utf-8", errors="ignore")
+        lib_page = os.path.basename(p).startswith("lib-")
         items = []
-        for doc in json_docs(text):
+        for doc in json_docs(raw.decode("utf-8", errors="ignore")):
             walk_items(doc, items)
         for it in items:
-            for v in it.get("variants") or []:
-                if not isinstance(v, dict) or not str(v.get("id") or "").isdigit():
-                    continue
-                if find_key(v, "selected") is None:
-                    continue   # a page that doesn't say (search results, the store)
+            vs = [v for v in it.get("variants") or [] if isinstance(v, dict) and str(v.get("id") or "").isdigit()]
+            marked = [v for v in vs if find_key(v, "selected") is not None]
+            if marked:
+                pairs = [(v, selected(v)) for v in marked]
+            elif lib_page and vs:
+                pairs = [(vs[0], True)]   # your Library's page: the game is yours (its first store copy)
+            else:
+                continue   # a page that doesn't say (search results, the store)
+            for v, owned in pairs:
                 g = game_from_item(it, v)
-                g["owned"] = selected(v)
+                g["owned"] = owned
                 prev = seen.get(g["cms"])
                 if prev:   # keep pictures and details an older page had
                     for k in ("images", "desc", "genre", "publisher", "developer", "short", "steam", "parent"):
                         if not g.get(k) and prev.get(k):
                             g[k] = prev[k]
                 seen[g["cms"]] = g
-    return {k: g for k, g in seen.items() if g.get("owned")}, read, bool(roots)
+    return {k: g for k, g in seen.items() if g.get("owned")}, read, bool(files)
+
+
+def picked_games():
+    """{cmsId: game} for the games you picked in GeForce NOW."""
+    out = {}
+    lst = read_json(PICKED, [])
+    for g in lst if isinstance(lst, list) else []:
+        cms = str((g or {}).get("cms") or "")
+        if not cms.isdigit() or not str(g.get("title") or "").strip():
+            continue
+        out[cms] = {"cms": cms, "title": str(g["title"]).strip(), "parent": str(g.get("parent") or ""),
+                    "short": str(g.get("short") or ""), "store": str(g.get("store") or "").upper(), "steam": "",
+                    "images": {}, "desc": "", "genre": "", "publisher": "", "developer": "", "picked": True}
+    if out:   # pictures and details from the pages the app noted, where they have them
+        pages, _, _ = library_games_all()
+        for k, g in out.items():
+            full = pages.get(k)
+            if full:
+                for f in ("images", "desc", "genre", "publisher", "developer", "short", "steam", "parent", "store"):
+                    if not g.get(f) and full.get(f):
+                        g[f] = full[f]
+    return out
+
+
+def library_games_all():
+    """Every game on the pages the app noted, owned or not (for picked games' details)."""
+    global PAGES_ALL
+    if PAGES_ALL is None:
+        PAGES_ALL = {}
+        if os.path.isdir(PAGES):
+            for n in sorted(os.listdir(PAGES)):
+                try:
+                    with open(os.path.join(PAGES, n), "rb") as f:
+                        raw = f.read()
+                except OSError:
+                    continue
+                items = []
+                for doc in json_docs(raw.decode("utf-8", errors="ignore")):
+                    walk_items(doc, items)
+                for it in items:
+                    for v in it.get("variants") or []:
+                        if isinstance(v, dict) and str(v.get("id") or "").isdigit():
+                            PAGES_ALL[str(v["id"])] = game_from_item(it, v)
+    return PAGES_ALL, 0, True
+
+
+PAGES_ALL = None
 
 
 # ---------- every game: NVIDIA's catalog ----------
@@ -717,8 +756,9 @@ def place_settings(root):
     sub(g, "path", SETTINGS_PATH)
     sub(g, "name", SETTINGS_NAME)
     sub(g, "sortname", SETTINGS_NAME)
-    sub(g, "desc", "The add-on's settings: which games are listed here, 3D boxes, closing the app "
-        "with View + Menu, updating NVIDIA's app. Stream quality is set in NVIDIA's app.\n\n"
+    sub(g, "desc", "The add-on's settings: stream resolution and frame rate, the controller in "
+        "GeForce NOW's menus, which games are listed here, 3D boxes, closing the app with View + Menu, "
+        "updates and signing out.\n\n"
         "To hide this entry: GeForce NOW Settings > Show Settings in the game list.")
     sub(g, "image", "./images/gfn-settings.png")
     sub(g, "thumbnail", "./images/gfn-settings.png")
@@ -889,7 +929,7 @@ def app_running():
                 c = f.read()
         except OSError:
             continue
-        if b"GeForceNOW" in c and b"Sync-GameList" not in c:
+        if b"gfn/app-profile" in c and b"--type=" not in c:
             return True
     return False
 
@@ -921,8 +961,8 @@ def turn_off(state):
 def main():
     args = sys.argv[1:]
     c = cfg()
-    mode = next((a for a in args if a in ("library", "all", "free", "library_free", "off")), None) or str(c.get("game_list", "library"))
-    if mode not in ("library", "all", "free", "library_free", "off"):
+    mode = next((a for a in args if a in MODES), None) or str(c.get("game_list", "library"))
+    if mode not in MODES:
         mode = "library"
     state = read_json(STATE, {})
     state.setdefault("games", {})
@@ -937,7 +977,9 @@ def main():
         days = float(c.get("game_list_refresh_days", 3) or 3)
         # your library: each time the app closes (it's read from the app's own
         # pages, so it's quick); every game: every few days
-        due = state.get("mode") != mode or mode in ("library", "library_free") or time.time() - state.get("synced", 0) > days * 86400
+        picks = os.path.getmtime(PICKED) if os.path.exists(PICKED) else 0
+        due = state.get("mode") != mode or mode in ("library", "library_free", "picked") or picks > state.get("synced", 0) \
+            or time.time() - state.get("synced", 0) > days * 86400
         if not due:
             return 0
     if mode == "off":
@@ -949,20 +991,24 @@ def main():
     if mode in ("library", "library_free"):
         games, read, found = library_games()
         if not found:
-            log("Your GeForce NOW library: the app hasn't saved any pages yet. Open GeForce NOW, sign in and go to "
-                "your Library once, then update the list again.")
+            log("Your GeForce NOW library: the app hasn't noted any pages of games yet. Open GeForce NOW, sign in and "
+                "go to your Library once, then update the list again.")
         elif not games:
-            log(f"Your GeForce NOW library: no games found in the app's saved pages ({read} looked at). In the app, "
+            log(f"Your GeForce NOW library: no games found on the pages the app noted ({read} looked at). In GeForce NOW, "
                 "link your stores (Settings > Connections) and open your Library once, then update the list again.")
+        else:
+            log(f"Your GeForce NOW library: {len(games)} games (from {read} pages).")
         enrich(games, c)
         if mode == "library_free":
             free = free_games(c)
             log(f"{len(games)} in your library, plus {len([k for k in free if k not in games])} free-to-play games.")
             for k, g in free.items():
                 games.setdefault(k, g)
-        if not games and state.get("mode") == mode and state.get("count"):
+        if not games and not os.path.exists(PICKED) and state.get("mode") == mode and state.get("count"):
             log("  keeping the games already listed")
             return 0
+    elif mode == "picked":
+        games = {}
     elif mode == "free":
         log("Reading NVIDIA's game catalog for the free-to-play games...")
         games = free_games(c)
@@ -973,6 +1019,16 @@ def main():
         games = all_games(c)
         if not games:
             raise RuntimeError("NVIDIA's game catalog came back empty")
+    # the games you picked: in every list but "off"
+    picks = picked_games()
+    if picks:
+        new = [k for k in picks if k not in games]
+        log(f"Games you picked: {len(picks)}" + (f" ({len(new)} not already listed)" if mode != "picked" else ""))
+        for k, g in picks.items():
+            games.setdefault(k, g)
+        enrich(games, c)
+    elif mode == "picked":
+        log("No picked games yet: in GeForce NOW, press LB + RB + LT + RT (or F8) on a game to add it.")
     log(f"{len(games)} games ({mode}).")
     if games:
         add_launchbox(games, c)

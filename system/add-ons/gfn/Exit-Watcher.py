@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Closes NVIDIA's GeForce NOW app when View + Menu (Select + Start) are held
+"""Closes the GeForce NOW app when View + Menu (Select + Start) are held
 together on a controller, so you're back in EmulationStation without a
-keyboard. NVIDIA's app has no exit of its own that a controller can reach
-while a game streams.
+keyboard. The app watches for the same buttons itself; this is the backup
+for when it can't (the window not in front, the page stuck), so it waits
+a second longer than the app does.
 
   Exit-Watcher.py <pid>     watch while the process <pid> (the app) runs
 
@@ -14,11 +15,10 @@ config.json:
   "exit_combo": true          false turns it off
   "exit_hold_seconds": 2      how long to hold both buttons
 """
-import json, os, select, signal, struct, subprocess, sys, time
+import json, os, select, signal, struct, sys, time
 
 FILES = os.environ.get("GFN_HOME", "/userdata/system/add-ons/gfn")
 LOG = os.environ.get("GFN_LOG", "/userdata/system/logs/gfn.log")
-APP_ID = "com.nvidia.geforcenow"
 INPUT = os.environ.get("GFN_INPUT_DIR", "/dev/input")
 EV_KEY = 0x01
 BTN_SELECT, BTN_START, BTN_MODE = 314, 315, 316
@@ -56,8 +56,8 @@ def alive(pid):
 def close_app(pid):
     log("View + Menu held: closing GeForce NOW")
     try:
-        subprocess.run(["flatpak", "kill", APP_ID], timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except Exception:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
         pass
     for _ in range(30):
         if not alive(pid):
@@ -80,37 +80,6 @@ def close_app(pid):
             time.sleep(0.1)
 
 
-def signin_window_pids():
-    """The GeForce NOW sign-in window's engine, if it's open (its main process)."""
-    out = []
-    for d in os.listdir("/proc"):
-        if not d.isdigit():
-            continue
-        try:
-            with open(f"/proc/{d}/cmdline", "rb") as f:
-                argv = f.read().split(b"\0")
-        except OSError:
-            continue
-        if any(a.startswith(b"--type=") for a in argv):
-            continue      # its helper processes: the main one is enough
-        try:
-            exe = os.readlink(f"/proc/{d}/exe").encode()
-        except OSError:
-            exe = b""
-        if b"signin-runtime/electron" in (argv[0] if argv else b"") or b"/signin-runtime/" in exe:
-            out.append(int(d))
-    return out
-
-
-def close_signin_window(pids):
-    for p in pids:
-        try:
-            os.kill(p, signal.SIGTERM)
-        except OSError:
-            pass
-    log("View + Menu held: closed the sign-in window (NVIDIA's app stays open)")
-
-
 def main():
     if len(sys.argv) < 2 or not sys.argv[1].isdigit():
         print(__doc__)
@@ -119,7 +88,7 @@ def main():
     c = cfg()
     if c.get("exit_combo", True) is False:
         return 0
-    hold = float(c.get("exit_hold_seconds", 2) or 2)
+    hold = float(c.get("exit_hold_seconds", 2) or 2) + 1.0
     devices = {}      # path -> file descriptor
     pressed = {}      # fd -> set of buttons held
     since = None
@@ -179,15 +148,6 @@ def main():
         if both:
             since = since or time.monotonic()
             if time.monotonic() - since >= hold:
-                # the sign-in window open on top: View + Menu closes just it
-                sw = signin_window_pids()
-                if sw:
-                    close_signin_window(sw)
-                    since = None
-                    for s_ in pressed.values():
-                        s_.clear()
-                    time.sleep(1)
-                    continue
                 close_app(pid)
                 return 0
         else:

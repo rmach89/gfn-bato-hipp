@@ -1,6 +1,6 @@
 # GeForce NOW for Batocera & HippOS
 
-Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://batocera.org) and [HippOS](https://hippos-linux.org). This add-on installs **NVIDIA's official GeForce NOW app for Linux** and adds GeForce NOW to the carousel. It can also fill EmulationStation's list with the games in your GeForce NOW library, with their pictures and 3D game boxes. Picking a game opens NVIDIA's app straight into that game.
+Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://batocera.org) and [HippOS](https://hippos-linux.org). This add-on runs **NVIDIA's GeForce NOW web player in a fullscreen app of its own**, made for a controller: every menu, the sign-in included, works with the D-pad and A/B, with an on-screen keyboard for typing. It can also fill EmulationStation's list with your GeForce NOW games, with pictures and 3D game boxes. Picking a game opens GeForce NOW straight into it.
 
 **Install with one line** (no zip to download):
 
@@ -8,7 +8,7 @@ Play **GeForce NOW** from the EmulationStation carousel on [Batocera](https://ba
 curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
 ```
 
-> **Community project, use at your own risk.** It runs NVIDIA's official GeForce NOW app; this add-on itself is not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The GeForce NOW app is NVIDIA's and is downloaded from NVIDIA; this add-on contains none of it.
+> **Community project, use at your own risk.** Not affiliated with, endorsed by or sponsored by NVIDIA. NVIDIA, GeForce and GeForce NOW are trademarks of NVIDIA Corporation. The app opens NVIDIA's own GeForce NOW website (play.geforcenow.com); this add-on contains none of NVIDIA's software.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -16,53 +16,61 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
-Xcloud and Luna each run an app of their own. This add-on doesn't: **NVIDIA's own app does the streaming.** The add-on is the Batocera side around it.
+Like the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons, GeForce NOW runs in an app of its own on the Electron engine (the same engine those two use, shared with them when they're installed). The app opens NVIDIA's GeForce NOW web player, which does the streaming, and adds what a TV and a controller need.
 
-| | This add-on | NVIDIA's GeForce NOW app |
+Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were hard to use with a controller, signing in needed a separate window, and it took 2–3 GB, so 2.0 dropped it.
+
+| | The add-on | NVIDIA's web player |
 |---|---|---|
-| Install | Adds NVIDIA's Flatpak repository and installs `com.nvidia.geforcenow` | |
-| Carousel | The GeForce NOW system, logo, background, F1 shortcuts | |
-| Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes (art and details also from the LaunchBox Games Database) | Your library and NVIDIA's game catalog |
-| Starting a game | Opens NVIDIA's app straight into that game | Sign-in, queue, streaming |
-| Exiting | Hold **View + Menu** (Select + Start): the app closes | |
-| Stream quality, resolution, frame rate | | NVIDIA's own Settings |
-
-Starting a game uses the app's own direct-launch option, the one its desktop shortcuts use:
-`flatpak run --command=/app/cef/GeForceNOW com.nvidia.geforcenow --url-route='#?cmsId=…&launchSource=External…'`
+| Carousel, F1 shortcuts, Settings | The GeForce NOW system, logo, background, GeForce NOW Settings | |
+| Controller in the menus | Green highlight: D-pad moves, A selects, B back, Y search; on-screen keyboard | |
+| Sign-in | In the app itself, with the on-screen keyboard | NVIDIA's sign-in page |
+| Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes | Your library and NVIDIA's game catalog |
+| Starting a game | Opens the player straight into that game | Queue and streaming |
+| In a game | Out of the way: the controller goes to the game | The stream and its own in-game menu |
+| Stream resolution and frame rate | Settings: asked for when a game starts (up to what your membership allows) | |
+| Exiting | Hold **View + Menu** (Select + Start) | |
 
 ## Features
 
-- **NVIDIA's official app**, installed and kept up to date from NVIDIA's own Flatpak repository. On Batocera, Flatpak keeps it in `/userdata/saves/flatpak`, so it survives reboots and Batocera updates.
+- **The whole app with a controller.** In GeForce NOW's menus a green highlight follows the D-pad (or left stick): **A** selects, **B** goes back (or closes a popup), **Y** searches, **LB / RB** scroll a screen. Text boxes (sign-in, search) open an **on-screen keyboard**: A types, X deletes, Y capitals, LB/RB symbols, Menu is Done. In a game, the controller goes straight to the game. A keyboard and mouse work as usual. (Settings can turn the highlight off and leave the controller to GeForce NOW's own handling.)
+- **Add any game to the list: LB + RB + LT + RT** (or **F8**) on a highlighted game, or on a game's page, adds it to EmulationStation's list. Do it again to take it off. A message confirms it.
 - **Your games in EmulationStation's list** (Settings → Game list):
-  - **Your GeForce NOW library** (the default): the games you own on the stores you've linked in the app (Steam, Epic, Ubisoft, Xbox...). They're read from the pages NVIDIA's app saves, so open the app once and visit your Library.
-  - **Free-to-play games**: every game NVIDIA marks Free To Play (Fortnite-style games you don't have to buy; you still sign in to the game's store or account when it asks).
-  - **Your library plus the free-to-play games**: both together.
+  - **Your GeForce NOW library** (the default): the app notes your Library's games as you browse GeForce NOW, so open your Library once. Plus the games you pick.
+  - **Games I pick**: only the games you add with LB + RB + LT + RT.
+  - **Free-to-play games**: every game NVIDIA marks Free To Play.
+  - **Your library plus the free-to-play games**.
   - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
   - **Off**: just GeForce NOW itself.
-  - The list updates itself after the app closes: your library each time, the whole catalog every few days. Play counts, favourites and hidden games you set in EmulationStation are kept.
+  - The games you pick are in every list except Off. The list updates itself after the app closes. Play counts, favourites and hidden games you set in EmulationStation are kept.
+- **Stream resolution and frame rate** (Settings): Auto, 720p, 1080p, 1440p, 1600p, 4K or the screen's own; 30, 60 or 120 fps. GeForce NOW still gives only what your membership allows.
+- **Straight into a game** from EmulationStation's list.
+- **Updates in one press** (Settings → Updates): the newest add-on from this repository (your settings, sign-in and picked games are kept) and the newest engine, the way Xbox Cloud Gaming's updates work.
+- **Safe**: only NVIDIA's sites and the sign-in services NVIDIA offers (Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic, Steam, Ubisoft, EA, GOG) open in the app. Every other link and popup is blocked.
+- **Graphics**: hardware video decoding where the system has it. After two graphics crashes the app starts in safe mode (no graphics acceleration) by itself; Settings has the same switch.
 - **LaunchBox Games Database**: real box art, clear logos (EmulationStation's marquee), release dates, community ratings, player counts and ESRB ratings (E and E10+ games are marked kid-friendly). LaunchBox publishes its whole database as one daily file; the add-on downloads it every two weeks, keeps only the GeForce NOW games from it (a small `launchbox-index.json`), and deletes the download. Turn it off with `"launchbox": false`.
 - **3D game boxes**: a black case with the GeForce NOW header and green line on top, and a badge in the bottom-left corner for the store the game plays from, in the same style as Xbox Cloud Gaming's control badges: Steam, Epic, Ubisoft, Xbox, EA, Battle.net and GOG logos (the store's name for any other).
   - **Art order:** NVIDIA's own art first, then SteamGridDB's (with a free key, below), then LaunchBox's. Covers also try Steam's tall cover (no key needed) before LaunchBox. Wide art is shown whole over a blurred copy of itself.
   - **SteamGridDB (optional):** fan-made covers, logos and backgrounds for the games NVIDIA has no pictures for. Make a free account on steamgriddb.com, copy the key from Preferences > API, and enter it in GeForce NOW Settings > SteamGridDB key (controller on-screen keyboard, or type/paste on a keyboard). It's checked when saved, and the list is updated with the new pictures. SteamGridDB is only asked about games missing NVIDIA art, and answers are kept 30 days.
   - **Spine:** LaunchBox's spine scan when it has one, else a black spine with the game's name.
   - **GeForce NOW stays on top:** a cover or spine that comes with another banner across its top (an Xbox or PC band, say) gets that band replaced by the GeForce NOW header.
-- **Hold View + Menu (2 s)** to close NVIDIA's app and get back to EmulationStation. The buttons still reach the game too.
-- **Sign-in window, no web browser needed**: when NVIDIA's app asks for its sign-in page and the system has no browser to open it (Batocera), it opens fullscreen in the add-on's own sign-in window, with the controller and an on-screen keyboard (A types, X deletes, Y capitals, LB/RB symbols, Menu is Done; hold View + Menu to close it). It opens nothing but NVIDIA's sign-in pages (and the Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic and Steam sign-ins NVIDIA offers), hands the sign-in back to NVIDIA's app and closes itself. It runs on the same engine as Xbox Cloud Gaming and Amazon Luna (Electron). **If Electron is already on the machine** (Xbox Cloud Gaming's, Luna's, or one installed on the system, on Batocera and HippOS alike), **that copy is used as it is**, whatever its version: nothing is downloaded, and it takes no extra space (the sign-in window's folder is hard links to the same files, with its own app, so the other add-on isn't touched and the window keeps working if that add-on updates or is removed). When both are there, the newer one is used. Only with no Electron on the machine does the installer get one from Electron's GitHub releases (about 100 MB, checked against Electron's checksums). It doesn't need either add-on.
+- **Hold View + Menu (2 s)** to close GeForce NOW and get back to EmulationStation, in the menus and in a game.
+- **The engine is shared**: if Electron is already on the machine (Xbox Cloud Gaming's, Luna's, or one installed on the system), that copy is used as it is, with no download and no extra space (the app's folder is hard links to the same files, so the other add-on isn't touched). Otherwise the installer gets one from Electron's GitHub releases (about 100 MB, checked against Electron's checksums).
 - **Launch Single Game** (optional): with no games in the list, picking GeForce NOW opens the app straight away, and closing it takes you back to the carousel.
 
 ![Your games in the list](docs/images/2-game-list.jpg)
 ![3D game boxes (made-up sample games)](docs/images/3-3d-boxes.jpg)
 ![The store badges up close](docs/images/3b-store-badge-closeup.png)
-![The sign-in window on its real engine (on a test page)](docs/images/7-signin-window-real.png)
+![The controller highlight and on-screen keyboard (on the add-on's test page, a stand-in for GeForce NOW)](docs/images/6-app-keyboard.png)
 ![GeForce NOW Settings: a fullscreen menu for the controller and the keyboard](docs/images/9-settings.png)
+![Settings: which games are listed](docs/images/9b-settings-game-list.png)
 ![A cover's platform banner and a spine scan's top, replaced by the GeForce NOW header](docs/images/8-banner-and-spine.jpg)
 
 ## What you need
 
-- **Batocera on a 64-bit PC or Steam Deck (x86_64)**, or HippOS with Flatpak. NVIDIA's Linux app is made for 64-bit PCs only: **ARM boards (Raspberry Pi, RK3588...) can't run it.**
-- **On Batocera, the Wayland build (x86-64-v3).** That's where NVIDIA's app has been tested working; the add-on sees Wayland and starts the app on it.
-- **Graphics that decode H.264/H.265 video in hardware**: roughly a GeForce GTX 10-series or newer, or a recent AMD or Intel GPU (NVIDIA recommends driver 580+ on NVIDIA cards, Mesa 24.2.8+ on AMD/Intel).
-- **About 4 GB free** in `/userdata`: NVIDIA's app and the runtime it needs take 2–3 GB.
+- **Batocera or HippOS on a 64-bit PC or Steam Deck (x86_64)**, or a 64-bit ARM device (aarch64; not tested yet).
+- **Graphics that decode H.264/H.265 video in hardware**: roughly a GeForce GTX 10-series or newer, or a recent AMD or Intel GPU.
+- **About 400 MB free** in `/userdata` (for the engine; nothing if Xbox Cloud Gaming or Luna is installed).
 - **An NVIDIA account** with a GeForce NOW membership (free or paid), and the games on a linked store.
 - **An internet connection**: 25 Mbps or more, wired or 5 GHz Wi-Fi.
 
@@ -71,11 +79,10 @@ Starting a game uses the app's own direct-launch option, the one its desktop sho
 Everything goes in `/userdata`: nothing is put in HippOS's system area, so its updates leave the add-on alone.
 
 - **Carousel logo:** HippOS's main theme (es-theme-hippos) ships the GeForce NOW logo itself, and the add-on never touches it. HippOS's other built-in themes (es-theme-hippos-minimal) show each system's logo in one colour, tinted to match the theme: the add-on gives them a one-colour GeForce NOW logo, placed with HippOS's password-free `sudo` and put back after HippOS updates. Themes in `/userdata/themes` get the logo too. A logo HippOS ships is never replaced or removed, not even by the uninstaller.
-- **NVIDIA's app:** installed as a Flatpak for the `hippos` user (`flatpak --user`), the way HippOS installs its own Flatpaks. Flatpak must be on HippOS first (`sudo apt install flatpak`); the installer stops and says so if it isn't. HippOS lists every installed Flatpak in its own Flatpak system, so NVIDIA's app shows up there too; picking it there opens the app without the add-on's extras (View + Menu exit, game list update).
 - **Service:** the `gfn` service is added through `hippos-services` (EmulationStation → Services). HippOS doesn't start services at boot, so the carousel logo is put back by an EmulationStation start script (a link to the add-on's own script) instead.
 - **F1 menu:** the three shortcuts go in the desktop's applications menu.
-- **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while NVIDIA's app is open, so they don't reach the game; they're back when it closes.
-- **View + Menu exit:** it reads the controllers directly, so your user must be in the `input` group. If it isn't, `gfn.log` says so.
+- **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while GeForce NOW is open, so they don't reach the game; they're back when it closes.
+- **View + Menu exit:** the app watches for it itself. A backup watcher reads the controllers directly, which needs your user in the `input` group; if it isn't, `gfn.log` says so.
 - **Questions:** the installer asks nothing on HippOS (Launch Single Game stays off; `GFN_SINGLE_LAUNCH=yes` adds it).
 
 ![On HippOS: the logo in the theme's own colour (mock-up)](docs/images/5-hippos-teal.jpg)
@@ -88,9 +95,11 @@ Open a terminal (F1 → Applications → xterm, or SSH) and run:
 curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
 ```
 
-It downloads the add-on straight from this repository, installs it, then downloads NVIDIA's app (2–3 GB: this takes a while). Restart EmulationStation; GeForce NOW appears in the carousel. There are no zip files to download.
+It downloads the add-on straight from this repository and installs it, with the app's engine (about 100 MB, or nothing if Xbox Cloud Gaming or Luna already has one). Restart EmulationStation; GeForce NOW appears in the carousel. There are no zip files to download.
 
-- **Updating:** run the same line again. Your settings are kept. A copy already installed also checks this repository for a newer version and offers it.
+- **Updating:** GeForce NOW Settings → **Updates**, or run the same line again. Your settings, sign-in and picked games are kept.
+- **Pinning a version:** `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | GFN_TAG=v2.0.0 bash` installs that tag, and Updates then follows the tag instead of main.
+- **From 1.x:** the update removes the sign-in window and NVIDIA's Flatpak setup. NVIDIA's Flatpak app itself is left installed (2–3 GB); the installer says how to remove it, and the uninstaller offers to.
 
 ### How it hooks into Batocera and HippOS
 
@@ -102,66 +111,75 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 
 ## First start
 
-1. Pick **GeForce NOW** in the carousel. NVIDIA's app opens.
-2. Sign in to your NVIDIA account: the sign-in window opens by itself with the on-screen keyboard.
-3. In the app, link your stores (Settings → Connections) and open your **Library** once.
-4. Close the app (hold View + Menu). Your games appear in the GeForce NOW list a moment later.
+1. Pick **GeForce NOW** in the carousel. The app opens on GeForce NOW.
+2. Sign in: highlight **Log In** and press A. NVIDIA's sign-in page opens with the on-screen keyboard.
+3. Link your stores (GeForce NOW's Settings → Connections) and open your **Library** once.
+4. Close the app (hold View + Menu). Your games appear in the GeForce NOW list a moment later. To add any other game, press LB + RB + LT + RT on it in GeForce NOW.
 
 ## Controls
 
-| Action | Controller | |
+| Where | Button | What it does |
 |---|---|---|
-| Close NVIDIA's app, back to EmulationStation | hold View + Menu (Select + Start), 2 s | Settings can turn it off or change the time |
-| NVIDIA's in-game menu | NVIDIA's own (hold Menu by default) | Set in NVIDIA's app |
+| Menus | D-pad / left stick | Move the green highlight |
+| Menus | A | Select (a text box opens the on-screen keyboard) |
+| Menus | B | Back, or close a popup |
+| Menus | Y | Search |
+| Menus | LB / RB | Scroll up / down a screen |
+| Menus | LB + RB + LT + RT (or F8) | Add the highlighted game to EmulationStation's list, again to take it off |
+| On-screen keyboard | A / X / Y / LB-RB / Menu / B | Type / delete / capitals / symbols / done / close |
+| In a game | everything | Goes to the game (GeForce NOW's own in-game menu: as GeForce NOW sets it) |
+| Anywhere | hold View + Menu (Select + Start), 2 s | Close GeForce NOW, back to EmulationStation |
 
 ## Settings
 
-F1 → Applications → **GeForce NOW Settings** (a menu in a terminal window), or edit `/userdata/system/add-ons/gfn/config.json`:
+**GeForce NOW Settings** is in EmulationStation's GeForce NOW list (right under GeForce NOW) and in F1 → Applications: a fullscreen menu for the controller and the keyboard. Or edit `/userdata/system/add-ons/gfn/config.json`:
 
 | Setting | What it does |
 |---|---|
-| `game_list` | `library` (default), `free` (free-to-play games), `library_free` (your library plus the free-to-play games), `all` or `off` |
+| `stream_resolution` | `auto` (GeForce NOW decides), `720p`, `1080p`, `1440p`, `1600p`, `4k` or `screen` (this screen's own) |
+| `stream_fps` | `auto`, `30`, `60` or `120` |
+| `controller_nav` | the green highlight and on-screen keyboard in GeForce NOW's menus (`true`); `false` leaves the controller to GeForce NOW |
+| `pick_combo` | LB + RB + LT + RT (or F8) adds a game to the list (`true`) |
+| `gpu_acceleration` | `false` is safe mode (no graphics acceleration) |
+| `report_windows` | tell NVIDIA's stream servers this is Windows (`false`; some stream options are only offered there) |
+| `game_list` | `library` (default), `picked`, `free`, `library_free`, `all` or `off` |
 | `game_list_3d` | 3D game boxes (`true` by default) |
 | `game_list_stores` | with `all` or `free`: only these stores, e.g. `["STEAM", "EPIC"]` |
 | `game_list_refresh_days` | how often NVIDIA's catalog is fetched again for `all` and the free-to-play games (3) |
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
 | `steamgriddb_api_key` | your free SteamGridDB key (empty = SteamGridDB not used) |
-| `settings_in_list` | GeForce NOW Settings as the second entry in EmulationStation's GeForce NOW list, under GeForce NOW itself (`true`) or not (`false`); also in GeForce NOW Settings |
-| `display` | `auto` (Wayland when the system runs it, as Batocera's Wayland builds do, else X11), `wayland` or `x11` |
-| `runtime` | `latest`: NVIDIA's app runs on the newest `org.freedesktop.Platform` on Flathub (26.08 today), installed with its graphics drivers and checked weekly; a branch such as `26.08`; or `app` for the one NVIDIA's app asks for (24.08, no longer updated) |
-| `no_sandbox` | `auto` adds `--no-sandbox` when running as root (Batocera) |
-| `app_args` | extra options for NVIDIA's app |
-| `sign_in_helper`, `sign_in_window`, `sign_in_engine_download`, `electron_version` | open NVIDIA's sign-in page in the sign-in window; download its engine when no Electron is already here (on); the version to download (empty = the newest; an Electron already here is used whatever its version) |
+| `settings_in_list` | GeForce NOW Settings as the second entry in EmulationStation's GeForce NOW list (`true`) or not (`false`) |
+| `display` | `auto` (Wayland when the system runs it, else X11), `wayland` or `x11` |
+| `engine_download`, `electron_version` | download the engine when no Electron is already here (on); the version to download (empty = the newest) |
 
-Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
+Settings also has **Updates** (add-on and engine), **Sign out**, and the last launch's log.
 
 ## Not tested yet on real hardware
 
-This is a new add-on. It was tested end to end on a stand-in system: installing, launching the app and a game, the View + Menu exit, the game list and the uninstaller. It hasn't yet run with NVIDIA's real app on a Batocera machine. Things to check there:
+2.0 is new. The app was tested on a stand-in GeForce NOW page (the controller highlight, the on-screen keyboard, picking games, the stream request, View + Menu), and the game list and Settings on a stand-in system. Things to check with the real GeForce NOW:
 
-- **Sign-in**: whether NVIDIA's app asks for its sign-in page the way the sign-in window catches it (`gfn.log` shows what happened).
-- **Fullscreen**: whether NVIDIA's app opens fullscreen on Batocera's display. If not, there's a setting for it in NVIDIA's app.
-- **Root**: Batocera runs everything as root. If the app won't start, try `"no_sandbox": false` or `true`, and check `/userdata/system/logs/gfn.log`.
-- **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.
-- **LaunchBox**: its database file is large; the first game list update takes a few minutes longer while it's downloaded and read (about 1.5 GB free is needed for that moment).
+- **The highlight on GeForce NOW's pages:** whether every tile and button can be reached. Tell us where it can't (`gfn.log`).
+- **Your library:** the app notes the pages of games GeForce NOW loads. If your games don't show after you open your Library, open an issue with `gfn.log` and `gfn-gamelist.log`.
+- **Resolution and frame rate:** whether GeForce NOW takes what Settings asks for.
 
 Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-bato-hipp/issues).
 
 ## Logs
 
-`/userdata/system/logs/`: `gfn.log` (the last launch), `gfn-gamelist.log` (the game list), `gfn-install.log` (install and uninstall).
+`/userdata/system/logs/`: `gfn.log` (the last launch: the app, the pages it opened, what was blocked), `gfn-gamelist.log` (the game list), `gfn-install.log` (install, updates and uninstall).
 
 ## Uninstall
 
-F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove NVIDIA's app (and your NVIDIA sign-in on this machine), Launch Single Game and the settings. `--all` removes everything without asking.
+F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove the app's engine and your NVIDIA sign-in on this machine (and NVIDIA's Flatpak app, if 1.x left it), Launch Single Game and the settings. `--all` removes everything without asking.
 
 ## Credits
 
-- The direct-launch option and where the app keeps its library pages were documented by the community projects [GFN Sync](https://github.com/supernebuleux/GFNOW-SYNC) and [Klay](https://github.com/gshipley/Klay); the public catalog address and the plain list of supported games are NVIDIA's own. No code was copied from them.
+- [GeForce NOW Electron](https://github.com/hmlendea/gfn-electron) (hmlendea) and [GeForce Infinity](https://github.com/astralvixen/geforce-infinity) (AstralVixen) showed how GeForce NOW's web player runs in Electron on Linux: the player's addresses, the browser it expects, direct game launch, and the stream request that carries the resolution and frame rate. This add-on's app is written from those findings; no code was copied from them.
+- The public catalog address and the plain list of supported games are NVIDIA's own.
 - Box art, logos and game details from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), made by the LaunchBox community.
-- Built from the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons: Launch Single Game, the return to the carousel, the theme art and service, and the 3D boxes.
+- Built from the [Xbox Cloud Gaming](https://github.com/rmach89/xcloud-batocera-hippos) and [Amazon Luna](https://github.com/rmach89/luna-batocera-hippos) add-ons: Launch Single Game, the return to the carousel, the theme art and service, the 3D boxes, the engine setup, Updates and the "add to the list" combo.
 
 ## License
 
-MIT: see [LICENSE](LICENSE). This covers the add-on itself. NVIDIA's GeForce NOW app, the GeForce NOW and NVIDIA names and logos, the store logos, and art from NVIDIA, Steam, SteamGridDB and LaunchBox belong to their owners and aren't covered by it.
+MIT: see [LICENSE](LICENSE). This covers the add-on itself. NVIDIA's GeForce NOW service and website, the GeForce NOW and NVIDIA names and logos, the store logos, and art from NVIDIA, Steam, SteamGridDB and LaunchBox belong to their owners and aren't covered by it.
