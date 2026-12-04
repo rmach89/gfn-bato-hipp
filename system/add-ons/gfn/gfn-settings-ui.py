@@ -66,8 +66,8 @@ LIST_CHOICES = [
     ("picked", "Games I pick", "Only the games you add in GeForce NOW with LB + RB + LT + RT (or F8)."),
     ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
-    ("nvidia", "No account needed", "Games GeForce NOW plays on its own: no store to link, no game account."),
-    ("library_nvidia", "Library + no account needed", "Your library, plus the games that need no other account."),
+    ("nvidia", "NVIDIA only", "Games GeForce NOW plays on its own: no store to link, no game account."),
+    ("library_nvidia", "Library + NVIDIA only", "Your library, plus the NVIDIA-only games."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
     ("off", "Off", "Just GeForce NOW itself in the list."),
 ]

@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.13
+
+- The "No account needed" game lists are now called **NVIDIA only** and **Library + NVIDIA only**. The free-to-play lists are unchanged (every free-to-play game).
+
 ## 2.0.12
 
 - **New game lists: "No account needed" and "Library + no account needed":** the games GeForce NOW plays on its own, with no store to link and no game account to sign in to (NVIDIA's catalog marks them with no store; a game whose description says it needs its own account is left out). Their description says "Plays on GeForce NOW with no other account." `gfn-gamelist.log` shows how NVIDIA's catalog splits by store.
