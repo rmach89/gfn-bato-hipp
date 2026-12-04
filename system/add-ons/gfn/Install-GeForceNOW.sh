@@ -71,7 +71,8 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-mkdir -p "$ES" "$ROMS/images" || { echo "Install failed: could not create folders."; exit 1; }
+mkdir -p "$ES" "$ROMS/images" "$FILES/covers" || { echo "Install failed: could not create folders."; exit 1; }
+[ -f "$FILES/covers/README.txt" ] || printf "Your own covers for GeForce NOW's game list.\nPut a picture here named after the game (Caliber.png) or its GeForce NOW ID (100200011.jpg),\nthen Settings > Update the game list now. It's used before any other cover.\n" > "$FILES/covers/README.txt"
 
 # strip any Windows line endings picked up while copying, then set permissions
 for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do

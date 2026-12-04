@@ -664,6 +664,59 @@ def share_between_stores(games):
                         g[f] = o[f]
 
 
+# ---------- a game's Steam ID, by its name (for Steam's cover) ----------
+STEAM_SEARCH = os.environ.get("GFN_STEAM_SEARCH_URL", "https://store.steampowered.com/api/storesearch/?term={term}&cc=us&l=en")
+STEAM_IDS = os.path.join(FILES, "steam-ids.json")
+
+
+def steam_ids(games):
+    """Games with no Steam ID yet (NVIDIA's pages didn't say): looked up by
+    name in Steam's store, an exact name match only, so Steam's tall cover
+    and controller information can be used. Kept 60 days (not found: 14);
+    at most 100 lookups a run."""
+    cache = read_json(STEAM_IDS, {})
+    now = time.time()
+    todo = []
+    for g in games.values():
+        if str(g.get("steam") or "").isdigit():
+            continue
+        key = launchbox.norm(g.get("title"))
+        hit = cache.get(key)
+        if hit and now - hit.get("at", 0) < (60 if hit.get("id") else 14) * 86400:
+            continue
+        if key and key not in todo:
+            todo.append(key)
+    if todo:
+        log(f"Looking up Steam IDs by name ({min(len(todo), 100)} of {len(todo)})...")
+    for key in todo[:100]:
+        title = next(g["title"] for g in games.values() if launchbox.norm(g.get("title")) == key)
+        try:
+            data = json.loads(get(STEAM_SEARCH.format(term=urllib.parse.quote(re.sub(r"[™®©]", "", title))), timeout=20))
+            items = data.get("items") if isinstance(data, dict) else data
+            found = next((str(i.get("id")) for i in (items or []) if isinstance(i, dict)
+                          and str(i.get("type", "app")) == "app" and launchbox.norm(i.get("name")) == key), "")
+            cache[key] = {"id": found, "at": now}
+        except Exception as e:
+            if "429" in str(e):
+                log("  Steam asked us to slow down: the rest next time")
+                break
+        time.sleep(0.3)
+    if todo:
+        try:
+            write_atomic(STEAM_IDS, json.dumps(cache))
+        except OSError:
+            pass
+    n = 0
+    for g in games.values():
+        if not str(g.get("steam") or "").isdigit():
+            sid = (cache.get(launchbox.norm(g.get("title"))) or {}).get("id", "")
+            if sid:
+                g["steam"] = sid
+                n += 1
+    if n:
+        log(f"  Steam IDs found by name: {n}")
+
+
 # ---------- controller support, from Steam's store ----------
 STEAM_DETAILS = os.environ.get("GFN_STEAM_DETAILS_URL", "https://store.steampowered.com/api/appdetails?appids={id}&filters=categories")
 STEAM_CONTROLS = os.path.join(FILES, "steam-controls.json")
@@ -768,6 +821,24 @@ def ext_of(data):
         return ".jpg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
+    return ""
+
+
+# your own covers: a picture in covers/ named after the game ("Caliber.png")
+# or its GeForce NOW ID ("100200011.jpg") is used before any other
+COVERS = os.path.join(FILES, "covers")
+
+
+def own_cover(k, title):
+    try:
+        names = os.listdir(COVERS)
+    except OSError:
+        return ""
+    want = {k, launchbox.norm(title)}
+    for n in names:
+        stem, ext = os.path.splitext(n)
+        if ext.lower() in (".png", ".jpg", ".jpeg", ".webp") and (stem in want or launchbox.norm(stem) in want):
+            return os.path.join(COVERS, n)
     return ""
 
 
@@ -894,10 +965,12 @@ def make_boxes(games, state):
         g = games[k]
         out = os.path.join(IMAGES, f"{k}-box3d.png")
         feats = [f for f in (g.get("controls") or []) if f in gamebox3d.FEATURES]
-        if os.path.exists(out) and not redo and feats_had.get(k, []) == feats:
+        mine = own_cover(k, g.get("title"))
+        newer = bool(mine) and os.path.exists(out) and os.path.getmtime(mine) > os.path.getmtime(out)
+        if os.path.exists(out) and not redo and not newer and feats_had.get(k, []) == feats:
             return k, out
         feats_had[k] = feats
-        src = have(os.path.join(IMAGES, f"{k}-cover")) or have(os.path.join(IMAGES, f"{k}-image"))
+        src = mine or have(os.path.join(IMAGES, f"{k}-cover")) or have(os.path.join(IMAGES, f"{k}-image"))
         if not src:
             return k, ""
         spine_src = have(os.path.join(IMAGES, f"{k}-spine"))
@@ -1289,6 +1362,10 @@ def main():
     if games:
         add_launchbox(games, c)
         share_between_stores(games)
+        try:
+            steam_ids(games)
+        except Exception as e:
+            log(f"  Steam's store couldn't be searched ({e})")
         if c.get("control_badges", True) is not False:
             try:
                 steam_controls(games)

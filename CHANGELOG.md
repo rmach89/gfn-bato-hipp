@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.16
+
+- **Steam covers for games NVIDIA's pages didn't give a Steam ID** (Caliber, for one): the game is looked up by name in Steam's store (an exact name match only), so Steam's tall cover and its controller information are used. Kept 60 days; at most 100 lookups an update.
+- **Your own covers:** put a picture in `/userdata/system/add-ons/gfn/covers/` named after the game (`Caliber.png`) or its GeForce NOW ID, then update the game list: it's used before any other cover, on the 3D box too.
+
 ## 2.0.15
 
 - **Progress in the ring:** while Settings updates the game list (or the add-on, or LaunchBox's database), the spinning ring shows how far the current step has got, as a percentage.
