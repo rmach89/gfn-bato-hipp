@@ -15,10 +15,11 @@ TITLE="GeForce NOW Settings"
 if [ "$1" = "--window" ] || [ "$1" = "--fullscreen" ]; then
     export DISPLAY="${DISPLAY:-:0}"
     # the fullscreen menu (controller and keyboard); 3 = it can't open here
-    python3 "$FILES/gfn-settings-ui.py" 2>>/userdata/system/logs/gfn-settings.log
+    # (pygame's note about AVX2 is harmless: not logged)
+    python3 -W ignore::RuntimeWarning "$FILES/gfn-settings-ui.py" 2>>/userdata/system/logs/gfn.log
     rc=$?
     [ "$rc" -ne 3 ] && exit "$rc"
-    echo "$(date): settings: the fullscreen menu couldn't open; the text menu instead" >> /userdata/system/logs/gfn-settings.log
+    echo "$(date): settings: the fullscreen menu couldn't open; the text menu instead" >> /userdata/system/logs/gfn.log
     for t in xterm lxterminal xfce4-terminal; do
         command -v $t >/dev/null 2>&1 || continue
         case $t in

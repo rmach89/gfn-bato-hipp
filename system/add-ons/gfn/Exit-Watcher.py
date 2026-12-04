@@ -91,7 +91,13 @@ def signin_window_pids():
                 argv = f.read().split(b"\0")
         except OSError:
             continue
-        if argv and argv[0].endswith(b"signin-runtime/electron") and not any(a.startswith(b"--type=") for a in argv):
+        if any(a.startswith(b"--type=") for a in argv):
+            continue      # its helper processes: the main one is enough
+        try:
+            exe = os.readlink(f"/proc/{d}/exe").encode()
+        except OSError:
+            exe = b""
+        if b"signin-runtime/electron" in (argv[0] if argv else b"") or b"/signin-runtime/" in exe:
             out.append(int(d))
     return out
 

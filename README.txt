@@ -140,7 +140,7 @@ Stream quality, resolution, frame rate and codec are set in NVIDIA's app.
 
 This is a new add-on. It was tested end to end on a stand-in system: installing, launching the app and a game, the View + Menu exit, the game list and the uninstaller. It hasn't yet run with NVIDIA's real app on a Batocera machine. Things to check there:
 
-- **Sign-in**: whether NVIDIA's app asks for its sign-in page the way the sign-in window catches it (`gfn-signin.log` shows what happened).
+- **Sign-in**: whether NVIDIA's app asks for its sign-in page the way the sign-in window catches it (`gfn.log` shows what happened).
 - **Fullscreen**: whether NVIDIA's app opens fullscreen on Batocera's display. If not, there's a setting for it in NVIDIA's app.
 - **Root**: Batocera runs everything as root. If the app won't start, try `"no_sandbox": false` or `true`, and check `/userdata/system/logs/gfn.log`.
 - **Your library**: the pages NVIDIA's app saves may change between versions. If your games don't show, open an issue with `gfn-gamelist.log`.

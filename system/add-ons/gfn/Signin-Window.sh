@@ -7,12 +7,13 @@
 # (Signin-Engine.py: the Electron already here, Xbox Cloud Gaming's, Luna's or the
 # system's, used as it is; downloaded only when there's none).
 FILES=/userdata/system/add-ons/gfn
-LOG=/userdata/system/logs/gfn-signin.log
+LOG=/userdata/system/logs/gfn.log   # with the rest of the launch
 URL="$1"
 [ -n "$URL" ] || { echo "Usage: $0 <sign-in address>"; exit 2; }
 mkdir -p "$(dirname "$LOG")"
-exec >> "$LOG" 2>&1
-echo "$(date): sign-in window"
+# into gfn.log, marked as the sign-in window's, without the engine's routine noise
+exec > >(awk '!/atom_cache|object_proxy\.cc|Fontconfig/ {print "  sign-in window: " $0; fflush()}' >> "$LOG") 2>&1
+echo "starting ($(date '+%H:%M:%S'))"
 
 BIN="$(python3 "$FILES/Signin-Engine.py")" || { echo "no engine for the sign-in window"; exit 1; }
 [ -x "$BIN" ] || { echo "no engine at $BIN"; exit 1; }
@@ -40,4 +41,4 @@ export HOME="$FILES/signin-profile"
 mkdir -p "$HOME"
 cd "$(dirname "$BIN")" || exit 1
 "$BIN" --no-sandbox $SCREEN --user-data-dir="$HOME/electron" "$URL"
-echo "$(date): sign-in window closed ($?)"
+echo "closed ($?, $(date '+%H:%M:%S'))"

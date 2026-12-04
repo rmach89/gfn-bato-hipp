@@ -206,7 +206,7 @@ if [ -n "$TRIGGER" ]; then
 fi
 
 # the newest runtime, checked once a week in the background (used next time)
-[ "$(cfg runtime latest)" != app ] && setsid bash "$FILES/Setup-App.sh" --runtime --if-due < /dev/null >> /userdata/system/logs/gfn-runtime.log 2>&1 &
+[ "$(cfg runtime latest)" != app ] && setsid bash "$FILES/Setup-App.sh" --runtime --if-due < /dev/null >> /userdata/system/logs/gfn-install.log 2>&1 &
 
 # the game list, brought up to date in the background (your library: each
 # time; every game: every few days). EmulationStation reloads when it's done.

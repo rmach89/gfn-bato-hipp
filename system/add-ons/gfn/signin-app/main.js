@@ -14,9 +14,11 @@ const path = require('path');
 const { execFile } = require('child_process');
 const http = require('http');
 
-const LOG = process.env.GFN_SIGNIN_LOG || '/userdata/system/logs/gfn-signin.log';
+const LOG = process.env.GFN_SIGNIN_LOG || '/userdata/system/logs/gfn.log';   // with the rest of the launch
 function log(msg) {
-  try { fs.appendFileSync(LOG, `${new Date().toISOString()} ${msg}\n`); } catch (e) { /* ignore */ }
+  const t = new Date(), p = (n) => String(n).padStart(2, '0');
+  const when = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`;
+  try { fs.appendFileSync(LOG, `${when}  sign-in window: ${msg}\n`); } catch (e) { /* ignore */ }
 }
 
 const START = process.argv.find((a) => /^https:\/\//i.test(a) || (process.env.GFN_SIGNIN_TEST_HOST && a.startsWith('http://' + process.env.GFN_SIGNIN_TEST_HOST)));

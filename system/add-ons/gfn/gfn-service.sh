@@ -18,7 +18,7 @@ FILES="${GFN_FILES:-/userdata/system/add-ons/gfn}"
 APPS="${GFN_APPS:-/userdata/system/.local/share/applications}"
 SYSAPPS="${GFN_SYSAPPS:-/usr/share/applications}"
 MENUS="${GFN_MENUS:-/userdata/system/.cache/menus}"
-LOG="${GFN_BOOT_LOG:-/userdata/system/logs/gfn-boot.log}"
+LOG="${GFN_BOOT_LOG:-/userdata/system/logs/gfn-install.log}"
 SYSTEM_AREA="${GFN_SYSTEM_AREA:-/usr/}"
 SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop gfn-uninstall.desktop"
 

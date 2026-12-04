@@ -28,6 +28,9 @@ if command -v flock >/dev/null 2>&1; then
     fi
 fi
 exec > "$LOG" 2>&1
+# three logs: gfn.log (each launch, sign-in included), gfn-gamelist.log and this
+# one (installs, the service, runtime checks); the older ones go
+rm -f "$LOGDIR/gfn-signin.log" "$LOGDIR/gfn-boot.log" "$LOGDIR/gfn-runtime.log" "$LOGDIR/gfn-settings.log" "$LOGDIR/gfn-signin-url.txt"
 
 FILES=/userdata/system/add-ons/gfn
 ES=/userdata/system/configs/emulationstation
@@ -609,7 +612,7 @@ if [ "$OS" = hippos ] && [ "$(id -u)" = 0 ]; then
     if id "$hu" >/dev/null 2>&1; then
         hg="$(id -gn "$hu")"
         chown -R "$hu:$hg" "$FILES" "$ROMS" 2>/dev/null
-        for f in "$LOGDIR"/gfn*.log "$LOGDIR"/gfn-signin-url.txt; do [ -e "$f" ] && chown "$hu:$hg" "$f"; done
+        for f in "$LOGDIR"/gfn*.log; do [ -e "$f" ] && chown "$hu:$hg" "$f"; done
         echo "HippOS: the add-on's files belong to $hu (EmulationStation's user)."
     fi
 fi

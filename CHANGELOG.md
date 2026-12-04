@@ -9,6 +9,8 @@ Fixes only.
 - **HippOS sign-in:** NVIDIA's sign-in page now opens in the add-on's sign-in window. HippOS has the desktop's "open this link" service but no browser, which the add-on took for a browser, so signing in just spun. The sign-in window also keeps the display's access key it needs on HippOS, closes a leftover window from an earlier try instead of doing nothing, and logs each step.
 - **Sign-in window opening by itself:** it now opens only for NVIDIA's sign-in page (when you press Log In), not for other links the app opens at start-up or its silent "still signed in?" checks.
 - **HippOS logo:** HippOS's main theme (es-theme-hippos) ships the GeForce NOW logo itself, so the add-on leaves it alone; HippOS's other themes and your own themes still get the add-on's logo. A logo HippOS ships is never replaced or removed.
+- **One sign-in window per press:** a press of Log In can reach the add-on two or three ways at once; it now opens one window (they used to close each other). The window opens only for NVIDIA's login servers, not the app's helper pages (`rds-assets…oauth.html`) or data addresses. View + Menu closes the sign-in window first, as it should.
+- **Three logs instead of eight:** `gfn.log` (each launch, the sign-in window included), `gfn-gamelist.log` and `gfn-install.log` (installs, the service, runtime checks). The older log files are removed at install.
 - **HippOS install as root:** the add-on's folders now belong to the hippos user, so GeForce NOW and Settings can save their files.
 - **Game list entry:** says it's NVIDIA's official app, added to Batocera and HippOS by a community add-on.
 

@@ -8,7 +8,7 @@
 # A logo a theme ships itself is never replaced.
 FILES="${GFN_FILES:-/userdata/system/add-ons/gfn}"
 LIST="$FILES/hippos-theme-files.txt"
-LOG="${GFN_BOOT_LOG:-/userdata/system/logs/gfn-boot.log}"
+LOG="${GFN_BOOT_LOG:-/userdata/system/logs/gfn-install.log}"
 [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ] || exit 0
 [ -s "$LIST" ] || exit 0
 placed=0

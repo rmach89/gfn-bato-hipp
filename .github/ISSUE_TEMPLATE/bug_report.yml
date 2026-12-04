@@ -68,6 +68,6 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Attach `gfn.log`, `gfn-gamelist.log` and/or `gfn-install.log` from `/userdata/system/logs/`.
+      description: Attach `gfn.log` (the last launch, sign-in included), `gfn-gamelist.log` and/or `gfn-install.log` from `/userdata/system/logs/`.
     validations:
       required: true
