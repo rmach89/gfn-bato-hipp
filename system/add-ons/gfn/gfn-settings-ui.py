@@ -164,6 +164,15 @@ class App:
                     line = line.rstrip()
                     if line:
                         self.task["lines"].append(line.replace("[GeForce NOW] ", ""))
+                        # how far it's got, for the ring: "40%" or "120 of 411"
+                        import re as _re
+                        m = _re.search(r"(\d{1,3})%", line) or _re.search(r"(\d+) of (\d+)", line)
+                        if m and len(m.groups()) == 2 and int(m.group(2)) > 0:
+                            self.task["pct"] = min(100, int(m.group(1)) * 100 // int(m.group(2)))
+                        elif m and len(m.groups()) == 1:
+                            self.task["pct"] = min(100, int(m.group(1)))
+                        elif _re.search(r"\.\.\.\s*$|…\s*$", line):
+                            self.task.pop("pct", None)   # a new step: no number yet
                         self.task["lines"] = self.task["lines"][-200:]
                         self.dirty = True
                 self.task["ok"] = p.wait() == 0
@@ -636,22 +645,35 @@ class App:
         t = self.task or {}
         d.text((x0 + self.u(50), y0 + self.u(46)), t.get("title", ""), font=self.font(self.u(38), True), fill=TEXT)
         if not t.get("done"):
-            # a turning ring of dots while it works
-            cx, cy = x0 + w - self.u(80), y0 + self.u(70)
+            # a turning ring of dots while it works, with how far it's got inside
+            cx, cy = x0 + w - self.u(96), y0 + self.u(84)
             k = int((time.time() - t.get("start", 0)) * 8)
-            for j in range(8):
-                a = (j / 8) * 2 * math.pi
+            for j in range(12):
+                a = (j / 12) * 2 * math.pi
                 r = self.u(6)
-                c = GREEN if (k - j) % 8 < 3 else (50, 60, 40)
-                px, py = cx + math.cos(a) * self.u(22), cy + math.sin(a) * self.u(22)
+                c = GREEN if (k - j) % 12 < 4 else (50, 60, 40)
+                px, py = cx + math.cos(a) * self.u(46), cy + math.sin(a) * self.u(46)
                 d.ellipse((px - r, py - r, px + r, py + r), fill=c)
+            if t.get("pct") is not None:
+                d.text((cx, cy), f"{t['pct']}%", font=self.font(self.u(22), True), fill=TEXT, anchor="mm")
             state, col = "Working… this can take a while.", DIM
         else:
             state, col = ("Done." if t.get("ok") else "It didn't finish: see the lines above."), (GREEN if t.get("ok") else (230, 110, 90))
         f = self.font(self.u(24))
-        lines = t.get("lines", [])[-14:]
-        for i, line in enumerate(lines):
-            d.text((x0 + self.u(50), y0 + self.u(124) + i * self.u(34)), self.fit(d, line, f, w - self.u(100)), font=f, fill=(200, 204, 196))
+        room = w - self.u(100)
+        wrapped = []
+        for line in t.get("lines", [])[-14:]:
+            words, cur = line.split(" "), ""
+            for wd in words:
+                nxt = (cur + " " + wd) if cur else wd
+                if d.textlength(nxt, font=f) <= room or not cur:
+                    cur = nxt
+                else:
+                    wrapped.append(cur); cur = "    " + wd
+            wrapped.append(cur)
+        rows = max(1, (h - self.u(124) - self.u(130)) // self.u(34))
+        for i, line in enumerate(wrapped[-rows:]):
+            d.text((x0 + self.u(50), y0 + self.u(124) + i * self.u(34)), self.fit(d, line, f, room), font=f, fill=(200, 204, 196))
         d.text((x0 + self.u(50), y0 + h - self.u(110)), state, font=self.font(self.u(28), True), fill=col)
         if t.get("done"):
             d.text((x0 + self.u(50), y0 + h - self.u(62)), "A or B  Back to Settings", font=self.font(self.u(24)), fill=DIM)
