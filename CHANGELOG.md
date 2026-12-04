@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.17
+
+- **"There was a problem starting your game": Close works with the controller.** The stream page counts as a game only once the game's picture plays; before that (loading, a queue, an error), the highlight works there, and an error message's Close is highlighted by itself so A presses it.
+- **Server location (regions) with the controller:** list boxes can be highlighted, and left / right step through their choices (A: the next one); GeForce NOW's own drop-down lists open with A, with the highlight on the chosen region, and A picks another.
+
 ## 2.0.16
 
 - **Steam covers for games NVIDIA's pages didn't give a Steam ID** (Caliber, for one): the game is looked up by name in Steam's store (an exact name match only), so Steam's tall cover and its controller information are used. Kept 60 days; at most 100 lookups an update.

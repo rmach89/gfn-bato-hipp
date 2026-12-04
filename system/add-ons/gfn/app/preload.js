@@ -101,21 +101,21 @@ const pageHint = () => (ON_GFN ? PAGE_HINT : SIGNIN_HINT);
 // playing full screen counts too.
 let inGame = false, streamTold = false;
 function checkGame() {
-  let now = /streamer/i.test(location.hash);
-  // the stream page showing a message before any picture (a game that
-  // couldn't start, a queue to confirm): that's a menu, not the game
-  if (now) {
-    const playing = Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.readyState >= 2);
-    if (!playing && scope() !== document.body) now = false;
-  }
-  if (!now && document.fullscreenElement) {
-    // the stream asks for full screen; a big video in it is the game
-    const v = document.fullscreenElement.tagName === 'VIDEO' ? document.fullscreenElement : document.fullscreenElement.querySelector('video');
-    if (v) {
-      const r = v.getBoundingClientRect();
+  // in a game = the game's picture is playing (on the stream page, or a big
+  // video in full screen). Before that (loading, a queue, an error message
+  // like "There was a problem starting your game"), the stream page is a
+  // menu: the highlight works there and A presses its buttons.
+  const playing = Array.from(document.querySelectorAll('video')).filter(x => !x.paused && x.readyState >= 2 && x.videoWidth > 0);
+  let now = false;
+  if (playing.length) {
+    if (/streamer/i.test(location.hash)) now = true;
+    else if (document.fullscreenElement) {
+      const r = playing[0].getBoundingClientRect();
       now = r.width * r.height > window.innerWidth * window.innerHeight * 0.5;
     }
   }
+  // a message over the paused picture (the stream ended, an error): the highlight again
+  if (now && scope() !== document.body && !playing.some(v => !v.paused)) now = false;
   // the game's picture showing: the game has started (told to the app once)
   if (now && !streamTold) {
     const v = Array.from(document.querySelectorAll('video')).find(x => !x.paused && x.readyState >= 2 && x.videoWidth > 0);
@@ -132,7 +132,8 @@ function checkGame() {
 
 // ---------- what can be selected ----------
 const SELECTABLE = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],' +
-  '[role=option],[role=checkbox],[role=switch],[role=radio],[role=gridcell],[tabindex]:not([tabindex="-1"])';
+  '[role=option],[role=checkbox],[role=switch],[role=radio],[role=gridcell],[role=combobox],[role=menuitemradio],[role=menuitemcheckbox],' +
+  '[aria-haspopup]:not([aria-haspopup=false]),mat-select,mat-option,[tabindex]:not([tabindex="-1"])';
 function visible(el) {
   if (!el || el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
   const r = el.getBoundingClientRect();
@@ -177,10 +178,16 @@ function primaryButton() {
 let launchErrorSent = false;
 const LAUNCH_ERROR = /problem starting your game|couldn.t start (the|your) game|unable to (start|launch)|failed to (start|launch)/i;
 function checkLaunchError() {
-  if (!CFG.game || launchErrorSent || !/streamer/i.test(location.hash) || !document.body) return;
-  const box = Array.from(document.querySelectorAll(DIALOGS)).find(el => visible(el) && LAUNCH_ERROR.test(el.innerText || ''));
+  if (!CFG.game || launchErrorSent || !/streamer/i.test(location.hash) || !document.body || inGame) return;
+  let box = Array.from(document.querySelectorAll(DIALOGS)).find(el => visible(el) && LAUNCH_ERROR.test(el.innerText || ''));
+  if (!box && LAUNCH_ERROR.test(document.body.innerText || '')) box = document.body;
   if (!box) return;
   launchErrorSent = true;
+  // its button (Close / OK / Try again) gets the highlight, so A presses it
+  const near = el => { let p = el; for (let i = 0; i < 5 && p; i++, p = p.parentElement) if (LAUNCH_ERROR.test(p.innerText || '')) return true; return false; };
+  const btn = Array.from(document.querySelectorAll('button,[role=button],a')).find(el => visible(el) && !el.closest('[data-gfn]')
+    && /^\s*(close|ok|okay|try again|retry|dismiss)\s*$/i.test(el.innerText || el.getAttribute('aria-label') || '') && near(el));
+  if (btn) { cache = null; mark(btn); autoDone.add(btn); showBar(pageHint()); }
   const line = (box.innerText || '').split('\n').map(t => t.trim()).find(t => LAUNCH_ERROR.test(t)) || '';
   ipcRenderer.send('gfn-launch-error', line);
 }
@@ -197,9 +204,25 @@ function pressPlay() {
   log(`game from the list: pressed "${(b.innerText || '').trim()}" on its page`);
   click(b);
 }
+// a drop-down list that just opened (GeForce NOW's own, not the browser's):
+// the highlight goes onto its chosen choice, or its first
+const listDone = new WeakSet();
+let lastPress = 0;
+function listOpened() {
+  if (Date.now() - lastPress > 2500) return;   // only a list A just opened
+  const lists = Array.from(document.querySelectorAll('[role=listbox],[role=menu],.mat-select-panel,.mat-mdc-select-panel,.cdk-overlay-pane'))
+    .filter(el => visible(el) && !listDone.has(el) && el.querySelector('[role=option],mat-option,[role=menuitem],[role=menuitemradio]'));
+  const list = lists[lists.length - 1];
+  if (!list) return;
+  listDone.add(list);
+  const opts = Array.from(list.querySelectorAll('[role=option],mat-option,[role=menuitem],[role=menuitemradio]')).filter(visible);
+  const pick = opts.find(o => o.getAttribute('aria-selected') === 'true' || o.getAttribute('aria-checked') === 'true' || /selected|active/.test(o.className)) || opts[0];
+  if (pick) { cache = null; mark(pick); }
+}
 function autoHighlight() {
   checkLaunchError();
   pressPlay();
+  if (!inGame && CFG.nav && !osk.isOpen) listOpened();
   if (inGame || !CFG.nav || osk.isOpen || ON_OFFLINE) return;
   const b = primaryButton();
   if (!b || autoDone.has(b)) return;
@@ -245,6 +268,7 @@ function selectables() {
 // and, under it, its name) is one stop for the highlight: the card is
 // highlighted, and A presses its picture.
 const pressTarget = new WeakMap();
+const REAL_CONTROLS = 'a[href],button,input,select,textarea,[role=option],[role=menuitem],[role=menuitemradio],[role=tab],[role=radio],[role=checkbox],[role=switch],mat-option';
 function mergeCards(list, root) {
   const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
   const used = new Set(), out = [];
@@ -255,7 +279,9 @@ function mergeCards(list, root) {
       const inside = list.filter(o => p.contains(o));
       if (inside.length < 2) continue;
       // the card: only these few parts, wrapped closely round them
-      if (inside.length <= 3 && area(p) <= inside.reduce((t, o) => t + area(o), 0) * 1.9) { card = p; parts = inside; }
+      // (real controls side by side, like a list's choices or two buttons, stay apart)
+      const controls = inside.filter(o => o.matches(REAL_CONTROLS)).length;
+      if (inside.length <= 3 && controls < 2 && area(p) <= inside.reduce((t, o) => t + area(o), 0) * 1.9) { card = p; parts = inside; }
       break;
     }
     if (card) {
@@ -337,12 +363,9 @@ function click(el) {
 function press(el) {
   if (!el) return;
   if (isTextBox(el)) { osk.open(el); return; }
-  if (el.tagName === 'SELECT') {
-    el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
-  }
+  if (el.tagName === 'SELECT') { stepSelect(el, 1); return; }
   click(pressTarget.get(el) || el);
+  lastPress = Date.now();
   cache = null;
 }
 function key(name, code, target) {
@@ -555,7 +578,24 @@ function direction(d) {
   showBar(osk.isOpen ? OSK_HINT : pageHint(), osk.isOpen);
   const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[d];
   if (osk.isOpen) osk.move(dy, dx);
+  else if (dx && cur && cur.isConnected && cur.tagName === 'SELECT') stepSelect(cur, dx);
   else move(dx, dy);
+}
+// a list box (GeForce NOW's Server Location, say): left / right pick the
+// previous / next choice, A the next one (the browser's own drop-down
+// can't be reached with a controller)
+function stepSelect(el, dir) {
+  const n = el.options.length;
+  if (!n) return;
+  let i = el.selectedIndex;
+  for (let k = 0; k < n; k++) {
+    i = (i + dir + n) % n;
+    if (!el.options[i].disabled) break;
+  }
+  el.selectedIndex = i;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  toast(el.options[i].text.trim(), 1500);
 }
 function poll() {
   checkGame();

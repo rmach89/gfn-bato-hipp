@@ -93,7 +93,7 @@ const H = '/tmp/gfnhome';
   await page.screenshot({ path: '/tmp/gfn-app-menus.png' });
   await pad(1);
   // a card of two clickable parts (picture and name) is one stop
-  await pad(13); await pad(13); await pad(13); await pad(13);
+  for (let i = 0; i < 6; i++) { if (await page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return !!e && e.className === 'card'; })) break; await pad(13); }
   const card = await page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? e.className + '|' + (e.innerText || '').trim() : null; });
   ok(/^card\|/.test(card || ''), 'a game card (picture + name) is highlighted as one: ' + card);
   await pad(15);
@@ -111,6 +111,22 @@ const H = '/tmp/gfnhome';
   ok(reached, 'the X (a picture) can be highlighted');
   await pad(1);
   ok((await page.evaluate(() => window.clicks)).includes('heroX'), 'B presses the panel\'s X');
+  // GeForce NOW's server location: a list box (left/right change it) and its own drop-down list
+  let onRegion = false;
+  for (let i = 0; i < 14 && !onRegion; i++) { await pad(13); onRegion = await page.evaluate(() => document.getElementById('region').hasAttribute('data-gfn-focus')); }
+  ok(onRegion, 'the server location list box can be highlighted');
+  await pad(15); await pad(15);
+  ok(await page.evaluate(() => document.getElementById('region').value) === 'US Central', 'right, right: picks the next regions: ' + await page.evaluate(() => document.getElementById('region').value));
+  await pad(14);
+  ok(await page.evaluate(() => document.getElementById('region').value) === 'US East', 'left: back one');
+  await pad(13);
+  ok(await page.evaluate(() => document.getElementById('combo').hasAttribute('data-gfn-focus')), 'down: the drop-down (role=combobox)');
+  await pad(0); await page.waitForTimeout(600);
+  const optOn = await page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? e.textContent : null; });
+  ok(optOn === 'US East', 'A opens it and the highlight goes to the chosen region: ' + optOn);
+  await pad(13); await pad(0);
+  ok((await page.evaluate(() => window.clicks)).includes('server:EU West'), 'down, A: picks EU West');
+  await page.evaluate(() => window.scrollTo(0, 0));
   // into a game: open Hades again, Play
   await pad(12); await pad(12); 
   await page.evaluate(() => { document.querySelectorAll('.tile')[2].click(); document.getElementById('play').click(); });
