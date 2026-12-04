@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.9
+
+- **NVIDIA's own covers for your library and picked games:** a game with no NVIDIA pictures (Caliber, for one) now gets them from NVIDIA's game catalog, which is read when such a game is in the list (and kept a few days), matched by the game's ID or its name. Pictures in the other shape GeForce NOW's own pages use are read too.
+
 ## 2.0.8
 
 - **Settings sees updates by itself:** when Settings opens it checks GitHub quietly, and the Updates item says "v2.0.9 available" (in green), "New engine", "Up to date" or "Couldn't check". Press A on it to get the update.

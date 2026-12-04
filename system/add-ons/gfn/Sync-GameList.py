@@ -165,14 +165,28 @@ def find_key(obj, key, depth=0):
 
 
 def image_urls(images):
-    """NVIDIA's pictures for a game: {"KEY_ART": url, ...}; a kind may hold a list."""
+    """NVIDIA's pictures for a game: {"KEY_ART": url, ...}. NVIDIA's catalog
+    gives {"KEY_ART": url or [urls]}; the player's own pages may give a list
+    of {"type": "KEY_ART", "url": ...} or {"KEY_ART": {"url": ...}}."""
     out = {}
+    def url_of(v):
+        if isinstance(v, list):
+            return next((u for u in (url_of(x) for x in v) if u), "")
+        if isinstance(v, dict):
+            return next((v[k] for k in ("url", "imageUrl", "src", "href") if isinstance(v.get(k), str) and v[k].startswith("http")), "")
+        return v if isinstance(v, str) and v.startswith("http") else ""
     if isinstance(images, dict):
         for k, v in images.items():
-            if isinstance(v, list):
-                v = next((x for x in v if isinstance(x, str) and x.startswith("http")), "")
-            if isinstance(v, str) and v.startswith("http"):
-                out[str(k).upper()] = v
+            u = url_of(v)
+            if u:
+                out[str(k).upper()] = u
+    elif isinstance(images, list):
+        for x in images:
+            if isinstance(x, dict):
+                kind = str(x.get("type") or x.get("imageType") or x.get("kind") or "").upper()
+                u = url_of(x)
+                if kind and u:
+                    out.setdefault(kind, u)
     return out
 
 
@@ -617,24 +631,43 @@ def steam_controls(games):
 
 
 def enrich(games, c):
-    """Fill in what your library's pages left out (description, genre...) from the
-    catalog, if a copy of it is already here (it isn't fetched just for this)."""
+    """Fill in what your library's pages and picked games left out (NVIDIA's
+    pictures, description, genre...) from NVIDIA's catalog. The catalog is
+    fetched when a game has no NVIDIA pictures yet (kept "game_list_refresh_days")."""
     cached = read_json(CATALOG_CACHE, {})
+    missing = [g for g in games.values() if not (g.get("images") or {})]
+    if missing and (not cached.get("items") or cached.get("source") == "list"):
+        log(f"{len(missing)} games have no pictures from NVIDIA yet: reading NVIDIA's game catalog for them...")
+        try:
+            items, source = catalog(c)
+            cached = {"items": items, "source": source}
+        except Exception as e:
+            log(f"  NVIDIA's catalog couldn't be read ({e})")
     if not cached.get("items") or cached.get("source") == "list":
         return
-    by_cms = {}
+    by_cms, by_title = {}, {}
     for it in cached["items"]:
         for v in it.get("variants") or []:
             if isinstance(v, dict):
                 by_cms[str(v.get("id"))] = (it, v)
+                by_title.setdefault(title_key(it.get("title")), (it, v))
+    found = 0
     for k, g in games.items():
-        if k in by_cms:
-            full = game_from_item(*by_cms[k])
-            for f in ("desc", "genre", "publisher", "developer", "short", "steam", "parent"):
-                if not g.get(f):
-                    g[f] = full[f]
-            for kind, url in full["images"].items():
-                g["images"].setdefault(kind, url)
+        hit = by_cms.get(k) or by_title.get(title_key(g.get("title")))
+        if not hit:
+            continue
+        full = game_from_item(*hit)
+        had = bool(g.get("images"))
+        for f in ("desc", "genre", "publisher", "developer", "short", "steam", "parent"):
+            if not g.get(f):
+                g[f] = full[f]
+        g.setdefault("images", {})
+        for kind, url in full["images"].items():
+            g["images"].setdefault(kind, url)
+        if not had and g["images"]:
+            found += 1
+    if missing:
+        log(f"  NVIDIA's pictures found for {found} of {len(missing)}")
 
 
 # ---------- pictures ----------
