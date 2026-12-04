@@ -264,7 +264,9 @@ function guard(wc, isPopup) {
     if (!isMain) return;
     const route = where(url);
     if (route !== lastRoute) { lastRoute = route; log(`page: ${route}`); }
+    if (!isPopup) gameRoute(wc, url);
   });
+  wc.on('did-navigate', (e, url) => { if (!isPopup) gameRoute(wc, url); });
   wc.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (isMain && code !== -3) { log(`couldn't open ${where(url)} (${desc})`); if (!isPopup) showOffline(wc, desc); }
   });
@@ -294,6 +296,26 @@ function showOffline(wc, why) {
 ipcMain.on('gfn-retry', () => { if (win) win.loadURL(startUrl()).catch(() => {}); });
 
 const GAME_ARG = (process.argv.find(a => a.startsWith('--gfn-game=')) || '').split('=')[1] || '';
+
+// ---------- a game from EmulationStation's list ----------
+// Opened for one game, the app is that game: when the game ends (GeForce NOW
+// leaves its stream page), the app closes and you're back in
+// EmulationStation, never in GeForce NOW's menus. If GeForce NOW first asks
+// you to sign in and then lands on its home page, it's sent on to the game.
+let gameSeen = false, gameResent = 0;
+function onGfn(url) { try { const u = new URL(url); return u.protocol.startsWith('http') && (/(^|\.)geforcenow\.com$/i.test(u.hostname) || (TEST_HOST && u.host === TEST_HOST)); } catch (e) { return false; } }
+function gameRoute(wc, url) {
+  if (!/^\d+$/.test(GAME_ARG) || quitting || !onGfn(url)) return;
+  const streaming = /#\/?streamer/i.test(url);
+  if (streaming) { gameSeen = true; return; }
+  if (gameSeen) { quit('the game ended (opened from the game list)'); return; }
+  // not in the game yet, back on GeForce NOW's own pages (after signing in): on to the game
+  if (gameResent < 2) {
+    gameResent++;
+    log('on to the game from the list (after GeForce NOW\'s own pages)');
+    setTimeout(() => { if (!quitting && !gameSeen) wc.loadURL(startUrl()).catch(() => {}); }, 1500);
+  }
+}
 function startUrl() {
   if (/^\d+$/.test(GAME_ARG)) {
     const base = HOMEPAGE.replace(/#.*$/, '');

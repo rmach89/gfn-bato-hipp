@@ -44,7 +44,7 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
   - **Off**: just GeForce NOW itself.
   - The games you pick are in every list except Off. The list updates itself after the app closes. Play counts, favourites and hidden games you set in EmulationStation are kept.
 - **Stream resolution and frame rate** (Settings): Auto, 720p, 1080p, 1440p, 1600p, 4K or the screen's own; 30, 60 or 120 fps. GeForce NOW still gives only what your membership allows.
-- **Straight into a game** from EmulationStation's list.
+- **Straight into a game** from EmulationStation's list, and straight back to the list when the game ends (never GeForce NOW's menus).
 - **Updates in one press** (Settings → Updates): the newest add-on from this repository (your settings, sign-in and picked games are kept) and the newest engine, the way Xbox Cloud Gaming's updates work.
 - **Safe**: only NVIDIA's sites and the sign-in services NVIDIA offers (Google, Apple, Discord, Microsoft, Battle.net, Facebook, Epic, Steam, Ubisoft, EA, GOG) open in the app. Every other link and popup is blocked.
 - **Graphics**: hardware video decoding where the system has it. After two graphics crashes the app starts in safe mode (no graphics acceleration) by itself; Settings has the same switch.

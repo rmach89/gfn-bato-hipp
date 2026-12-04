@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.4
+
+- **A game from the list stays a game:** when a game started from EmulationStation's list ends, GeForce NOW closes and you're back in the list, never in GeForce NOW's menus. If GeForce NOW asks you to sign in first, it goes on to the game afterwards.
+
 ## 2.0.3
 
 - **Whole covers on the 3D boxes:** a tall cover (Steam's, a box scan) is no longer trimmed to the box's shape; the whole picture shows, with a blurred copy of itself in the thin gaps at the sides. Every box is drawn again on the next game list update.

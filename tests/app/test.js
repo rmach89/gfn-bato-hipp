@@ -16,7 +16,16 @@ const H = '/tmp/gfnhome';
   await page.waitForTimeout(1200);
   const pad = async (...b) => { await page.evaluate(b => window.postMessage({ __gfnTestPad: b }, '*'), b); await page.waitForTimeout(90); await page.evaluate(() => window.postMessage({ __gfnTestPad: [] }, '*')); await page.waitForTimeout(150); };
   const focused = () => page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? (e.innerText || e.id || e.tagName).trim() : null; });
-  if (process.env.GAME) { ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url()); await app.close(); return; }
+  if (process.env.GAME) {
+    ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url());
+    // the game ends: GeForce NOW goes back to its home page; the app closes instead
+    await page.evaluate(() => { location.hash = '#/'; });
+    const gone = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
+    ok(gone, 'a game from the list: when it ends, the app closes (no GeForce NOW menus)');
+    if (!gone) await app.close();
+    console.log(fs.readFileSync(H + '/gfn.log', 'utf8'));
+    return;
+  }
   ok(await page.evaluate(() => navigator.userAgent.includes(' Edg/')), 'introduced as Edge');
   ok(await focused() === 'AGREE & CONTINUE', 'the consent popup\'s Agree & Continue is highlighted by itself: ' + await focused());
   await pad(15); await pad(14); await pad(13);
