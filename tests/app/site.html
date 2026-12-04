@@ -10,13 +10,13 @@ body{background:#111;color:#eee;font:16px sans-serif;margin:0}
 <div id="nav"><span id="n-home">Home</span><span id="n-lib">Library</span><span id="n-search" aria-label="Search">🔍</span></div>
 <input id="q" type="search" placeholder="Search games" style="display:none">
 <div id="rows"></div>
-<div id="consent" class="evidon-consent-dialog" style="position:fixed;left:25%;top:20%;width:50%;height:50%;background:#222;z-index:9"><p>NVIDIA GeForce NOW: To use GeForce NOW, you need to agree to the Terms of Use. <a href="#privacy">Privacy Policy</a> <a href="#cookies">Cookie Policy</a></p><button id="agree" onclick="document.getElementById('consent').remove();clicks.push('agree')">AGREE &amp; CONTINUE</button></div>
+<div id="consent" class="evidon-consent-dialog" data-once="1" style="position:fixed;left:25%;top:20%;width:50%;height:50%;background:#222;z-index:9"><p>NVIDIA GeForce NOW: To use GeForce NOW, you need to agree to the Terms of Use. <a href="#privacy">Privacy Policy</a> <a href="#cookies">Cookie Policy</a></p><button id="agree" onclick="localStorage.setItem('agreed',1);document.getElementById('consent').remove();clicks.push('agree')">AGREE &amp; CONTINUE</button></div>
 <div class="row" id="cards" tabindex="0"></div>
 <div id="hero" style="position:relative;height:120px;background:#345;margin:10px 16px;display:none"><svg id="heroX" class="close-icon" style="position:absolute;right:10px;top:10px;width:24px;height:24px;cursor:pointer" viewBox="0 0 24 24"><path d="M4 4L20 20M20 4L4 20" stroke="#fff" stroke-width="3"/></svg></div>
 <div id="dlg" role="dialog"><h1 id="dlg-title"></h1><button id="play">Play</button><button id="close">Close</button></div>
 <div id="settings" style="padding:10px;margin-top:900px"><select id="region" style="width:300px;display:block;margin-bottom:12px"><option>Auto (Recommended)</option><option>US East</option><option>US Central</option><option>US West</option></select>
 <div id="combo" role="combobox" aria-haspopup="listbox" style="display:block;width:240px;height:30px;background:#333;cursor:pointer">Server: Auto</div></div>
-<script>window.addEventListener('load',()=>{document.getElementById('heroX').addEventListener('click',()=>{document.getElementById('hero').style.display='none';clicks.push('heroX')})});
+<script>try{if(localStorage.getItem('agreed')&&document.getElementById('consent'))document.getElementById('consent').remove()}catch(e){}window.addEventListener('load',()=>{document.getElementById('heroX').addEventListener('click',()=>{document.getElementById('hero').style.display='none';clicks.push('heroX')})});
 window.clicks=[]; window.pageSawPads=[];
 const games=[["Cyberpunk 2077","100001"],["Fortnite","100002"],["Hades","100003"],["Portal 2","100004"],["Celeste","100005"],
  ["Doom","100006"],["Dota 2","100007"],["Hollow Knight","100008"],["Stardew Valley","100009"],["Terraria","100010"]];

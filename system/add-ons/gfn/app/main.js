@@ -142,20 +142,15 @@ const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8')
 ipcMain.on('gfn-boot', e => {
   e.returnValue = {
     hooks: `(${HOOKS_SRC})(${JSON.stringify(hookConfig())});`,
-    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: FOR_GAME ? GAME_ARG : '' },
+    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: FOR_GAME ? GAME_ARG : '', gameTitle: FOR_GAME ? String(process.env.GFN_GAME_TITLE || '').slice(0, 120) : '' },
   };
 });
 ipcMain.on('gfn-log', (e, msg) => log(String(msg).slice(0, 500)));
-// GeForce NOW said it couldn't start the game from the list: tried once
-// more; after that its message stays, and Close takes you back to the list
-let launchErrors = 0;
+// GeForce NOW said it couldn't start the game from the list: its message
+// stays, and Close (A or B) takes you straight back to the list (no retry)
 ipcMain.on('gfn-launch-error', (e, text) => {
-  launchErrors++;
-  log(`GeForce NOW couldn't start game ${GAME_ARG}: "${String(text).slice(0, 160)}"` + (launchErrors === 1 ? '; trying once more' : '; Close goes back to the list'));
-  if (launchErrors >= 2) { gameGaveUp = true; closeAfterError = true; clearTimeout(wayTimer); }
-  if (launchErrors === 1 && win && !win.isDestroyed()) {
-    setTimeout(() => { if (!quitting) { way = -1; win.loadURL(HOMEPAGE).catch(() => {}); } }, 2500);
-  }
+  log(`GeForce NOW couldn't start game ${GAME_ARG}${GAME_SHORT ? ` (${GAME_SHORT})` : ''} (${way >= 0 && LAUNCH_WAYS[way] ? LAUNCH_WAYS[way].name : '?'}): "${String(text).slice(0, 160)}"; Close goes back to the list`);
+  gameGaveUp = true; closeAfterError = true; clearTimeout(wayTimer);
 });
 
 // ---------- the games your library shows (for the game list) ----------
@@ -334,6 +329,7 @@ function tryLaunch(wc) {
   if (way >= LAUNCH_WAYS.length) {
     gameGaveUp = true;
     log(`GeForce NOW wouldn't start game ${GAME_ARG} directly (tried ${LAUNCH_WAYS.map(w => w.name).join(', ')}): left on GeForce NOW to pick it`);
+    wc.send('gfn-cover-off');
     wc.send('gfn-toast', "GeForce NOW wouldn't open this game directly. Find it here and press Play, or hold View + Menu to go back.", 9000);
     return;
   }

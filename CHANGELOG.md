@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.18
+
+- **Close means back to the list:** when GeForce NOW says "There was a problem starting your game" for a game from the list, Close (A, B or Enter) takes you straight back to EmulationStation. No more retry loop.
+- **No GeForce NOW menus when starting a game from the list:** a "Starting <game>…" screen covers GeForce NOW while it gets the game going, and goes when the game's picture appears. It steps aside for anything that needs you: GeForce NOW's error message, a first-time question (Agree & Continue), a sign-in.
+
 ## 2.0.17
 
 - **"There was a problem starting your game": Close works with the controller.** The stream page counts as a game only once the game's picture plays; before that (loading, a queue, an error), the highlight works there, and an error message's Close is highlighted by itself so A presses it.

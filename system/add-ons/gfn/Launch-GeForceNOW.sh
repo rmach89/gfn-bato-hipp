@@ -48,6 +48,12 @@ if re.fullmatch(r"\d+", c):
     print(c, ok(g.get("shortName")), ok(g.get("parentGameId")))' "$2" 2>/dev/null)
     [ "$GAME_SHORT" = - ] && GAME_SHORT=""; [ "$GAME_PARENT" = - ] && GAME_PARENT=""
     [ -n "$GAME_ID" ] && echo "game from the list: $(basename "$2") (GeForce NOW ID $GAME_ID${GAME_SHORT:+, $GAME_SHORT}${GAME_PARENT:+, game $GAME_PARENT})"
+    # its name, for the "Starting ..." screen
+    [ -n "$GAME_ID" ] && export GFN_GAME_TITLE="$(python3 -c 'import json, sys
+try:
+    print(str(json.load(open(sys.argv[1], encoding="utf-8")).get("title", ""))[:120])
+except Exception:
+    pass' "$2" 2>/dev/null)"
 fi
 
 # an update finishing in the background (Settings > Updates): wait for it

@@ -175,7 +175,7 @@ function primaryButton() {
   return null;
 }
 // a game from the list that GeForce NOW couldn't start: told to the app (once a page)
-let launchErrorSent = false;
+let launchErrorSent = false, closeOnError = false;
 const LAUNCH_ERROR = /problem starting your game|couldn.t start (the|your) game|unable to (start|launch)|failed to (start|launch)/i;
 function checkLaunchError() {
   if (!CFG.game || launchErrorSent || !/streamer/i.test(location.hash) || !document.body || inGame) return;
@@ -187,7 +187,12 @@ function checkLaunchError() {
   const near = el => { let p = el; for (let i = 0; i < 5 && p; i++, p = p.parentElement) if (LAUNCH_ERROR.test(p.innerText || '')) return true; return false; };
   const btn = Array.from(document.querySelectorAll('button,[role=button],a')).find(el => visible(el) && !el.closest('[data-gfn]')
     && /^\s*(close|ok|okay|try again|retry|dismiss)\s*$/i.test(el.innerText || el.getAttribute('aria-label') || '') && near(el));
-  if (btn) { cache = null; mark(btn); autoDone.add(btn); showBar(pageHint()); }
+  if (btn) {
+    cache = null; mark(btn); autoDone.add(btn); showBar(pageHint());
+    // pressing it (A, B, the mouse) closes GeForce NOW: back to the list
+    btn.addEventListener('click', () => setTimeout(() => ipcRenderer.send('gfn-quit', "Close on GeForce NOW's error: back to the list"), 150), { once: true });
+  }
+  closeOnError = true;
   const line = (box.innerText || '').split('\n').map(t => t.trim()).find(t => LAUNCH_ERROR.test(t)) || '';
   ipcRenderer.send('gfn-launch-error', line);
 }
@@ -385,6 +390,7 @@ function closeButton() {
   return found.length ? found[found.length - 1] : null;
 }
 function back() {
+  if (closeOnError) { ipcRenderer.send('gfn-quit', "B on GeForce NOW's error: back to the list"); return; }
   const x = closeButton();
   if (x) { click(x); cache = null; log('B: pressed the panel\'s close button'); return; }
   if (scope() !== document.body) { key('Escape'); setTimeout(() => { cache = null; }, 200); return; }
@@ -648,12 +654,59 @@ document.addEventListener('focusin', e => {
   if (isTextBox(e.target) && !osk.isOpen && e.target !== osk.target) { mark(e.target); osk.open(e.target); }
 });
 
+// ---------- a game from the list: a "Starting ..." screen over GeForce NOW ----------
+// GeForce NOW's home page shows while it gets the game going; this covers it
+// until the game's picture appears. It steps aside for anything that needs
+// you: an error, a question (Agree & Continue...), a sign-in page.
+let cover = null;
+const COVER_START = Date.now();
+function coverOn() {
+  if (!CFG.game || !ON_GFN || cover || !document.body) return;
+  addStyle();
+  cover = document.createElement('div');
+  cover.setAttribute('data-gfn', 'cover');
+  Object.assign(cover.style, { position: 'fixed', inset: '0', zIndex: '2147483640', background: 'radial-gradient(circle at 50% 40%, #1b2412, #0b0d09 70%)',
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '28px', color: '#eee',
+    font: '600 34px system-ui,sans-serif', pointerEvents: 'none', transition: 'opacity .4s' });
+  const name = (CFG.gameTitle || '').replace(/[<&]/g, '');
+  cover.innerHTML = `<div style="color:${GREEN};font-size:22px;letter-spacing:.2em">GEFORCE NOW</div>` +
+    `<div style="max-width:80vw;text-align:center">${name ? 'Starting ' + name : 'Starting your game'}…</div>` +
+    `<div data-spin style="width:54px;height:54px;border-radius:50%;border:6px solid #2a3320;border-top-color:${GREEN}"></div>` +
+    `<div style="font:400 18px system-ui;color:#999">hold View + Menu to go back</div>`;
+  document.body.appendChild(cover);
+  let a = 0;
+  const spin = cover.querySelector('[data-spin]');
+  const t = setInterval(() => { if (!cover) { clearInterval(t); return; } a = (a + 12) % 360; spin.style.transform = `rotate(${a}deg)`; }, 30);
+}
+function coverOff(why) {
+  if (!cover) return;
+  const c = cover; cover = null;
+  c.style.opacity = '0';
+  setTimeout(() => c.remove(), 450);
+  if (why) log(`starting screen off: ${why}`);
+}
+ipcRenderer.on('gfn-cover-off', () => coverOff('GeForce NOW would not start the game'));
+function coverCheck() {
+  if (!cover) return;
+  if (inGame) return coverOff('the game is showing');
+  if (launchErrorSent) return coverOff("GeForce NOW's message");
+  if (Date.now() - COVER_START > 60000) return coverOff('taking long: GeForce NOW shown');
+  // a question that needs you (not the game's own Play, which is pressed for you)
+  // (the game's own page, with its Play button pressed for you, isn't one)
+  const sc = scope();
+  const play = Array.from(sc.querySelectorAll('button,[role=button],a')).some(el => visible(el) && /^\s*(play|play now|launch|start)\s*$/i.test(el.innerText || ''));
+  const b = primaryButton();
+  if (b && !play) coverOff('a question for you');
+}
+
 // ---------- start ----------
 function start() {
   addStyle();
   if (CFG.nav && !ON_OFFLINE) showBar(pageHint());
   requestAnimationFrame(poll);
   setInterval(autoHighlight, 400);
+  coverOn();
+  setInterval(coverCheck, 300);
   if (!ON_GFN && CFG.nav && !ON_OFFLINE) {
     // a sign-in page: its first box gets the keyboard (also when it's built after loading)
     let tries = 0;

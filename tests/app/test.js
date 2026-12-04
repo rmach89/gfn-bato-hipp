@@ -28,10 +28,9 @@ const H = '/tmp/gfnhome';
     return;
   }
   if (process.env.GAME === '100099') {
-    await page.waitForTimeout(9000);
+    await page.waitForTimeout(6000);
     const log1 = fs.readFileSync(H + '/gfn.log', 'utf8');
-    ok(/couldn't start game 100099.*trying once more/.test(log1), 'a game GeForce NOW can\'t start: tried once more');
-    await page.waitForTimeout(1500);
+    ok(/couldn't start game 100099.*Close goes back to the list/.test(log1) && !/trying once more/.test(log1), 'a game GeForce NOW can\'t start: no retry loop');
     ok(await focused() === 'CLOSE', 'its message\'s Close is highlighted');
     await pad(0).catch(() => {});
     const gone = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
@@ -41,7 +40,11 @@ const H = '/tmp/gfnhome';
     return;
   }
   if (process.env.GAME) {
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(1500);
+    ok(await page.evaluate(() => !!document.querySelector('[data-gfn=cover]')) || /starting screen off: a question for you/.test(fs.readFileSync(H + '/gfn.log', 'utf8')),
+       'a "Starting ..." screen covers GeForce NOW while the game starts (stepping aside for the first-time Agree question)');
+    await page.waitForTimeout(4500);
+    ok(await page.evaluate(() => !document.querySelector('[data-gfn=cover]')), 'and is gone once the game shows');
     ok(/streamer\?.*cmsId=100003/.test(page.url()), 'GeForce NOW starts the game (launch link, Play pressed): ' + page.url());
     ok(/game 100003 started/.test(fs.readFileSync(H + '/gfn.log', 'utf8')), 'the game\'s picture showed');
     // the game ends: GeForce NOW goes back to its home page; the app closes instead
