@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.11
+
+- **Games from the list start again:** GeForce NOW sent the old "straight to the stream page" link back to its home page, and the app took that for the game ending and closed at once. Now GeForce NOW opens on its home page, and once it's ready the game is started with NVIDIA's own launch link (the one NVIDIA's app uses, with the game's short name and ID), with the stream page as the second try. If the game's page opens instead, its Play button is pressed for you.
+- **Closing only after the game really ran:** the app goes back to the list when a game ends only once the game's picture has shown. If GeForce NOW won't start a game either way, a message says so and you're left in GeForce NOW to pick it (hold View + Menu to go back). Each step is in `gfn.log`.
+
 ## 2.0.10
 
 - **One stop per game:** a game card is one stop for the highlight (it used to stop on the picture, then again on the name under it); A starts it.

@@ -35,15 +35,19 @@ fi
 
 # a game from EmulationStation's list: its GeForce NOW ID (the app goes
 # straight into it)
-GAME_ID=""
+GAME_ID=""; GAME_SHORT=""; GAME_PARENT=""
 if [ "$1" = "--from-es" ] && [ -f "$2" ]; then
-    GAME_ID="$(python3 -c 'import json, re, sys
+    read -r GAME_ID GAME_SHORT GAME_PARENT < <(python3 -c 'import json, re, sys
 try:
-    c = str(json.load(open(sys.argv[1], encoding="utf-8")).get("cmsId", ""))
-    print(c if re.fullmatch(r"\d+", c) else "")
+    g = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
-    pass' "$2" 2>/dev/null)"
-    [ -n "$GAME_ID" ] && echo "game from the list: $(basename "$2") (GeForce NOW ID $GAME_ID)"
+    sys.exit(0)
+c = str(g.get("cmsId", ""))
+ok = lambda v: re.sub(r"[^A-Za-z0-9._-]", "", str(v or "")) or "-"
+if re.fullmatch(r"\d+", c):
+    print(c, ok(g.get("shortName")), ok(g.get("parentGameId")))' "$2" 2>/dev/null)
+    [ "$GAME_SHORT" = - ] && GAME_SHORT=""; [ "$GAME_PARENT" = - ] && GAME_PARENT=""
+    [ -n "$GAME_ID" ] && echo "game from the list: $(basename "$2") (GeForce NOW ID $GAME_ID${GAME_SHORT:+, $GAME_SHORT}${GAME_PARENT:+, game $GAME_PARENT})"
 fi
 
 # an update finishing in the background (Settings > Updates): wait for it
@@ -129,6 +133,8 @@ fi
 
 ARGS=(--no-sandbox "--user-data-dir=$FILES/app-profile")
 [ -n "$GAME_ID" ] && ARGS+=("--gfn-game=$GAME_ID")
+[ -n "$GAME_SHORT" ] && ARGS+=("--gfn-short=$GAME_SHORT")
+[ -n "$GAME_PARENT" ] && ARGS+=("--gfn-parent=$GAME_PARENT")
 [ "$(cfg gpu_acceleration true)" = false ] && echo "graphics acceleration: off (Settings)"
 mkdir -p "$FILES/app-profile"
 export GFN_HOME="$FILES" GFN_APP_LOG="$LOGDIR/gfn.log"

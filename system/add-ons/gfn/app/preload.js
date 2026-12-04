@@ -99,7 +99,7 @@ const pageHint = () => (ON_GFN ? PAGE_HINT : SIGNIN_HINT);
 // ---------- in a game? ----------
 // The stream is its own page of the player (#/streamer); a big video
 // playing full screen counts too.
-let inGame = false;
+let inGame = false, streamTold = false;
 function checkGame() {
   let now = /streamer/i.test(location.hash);
   // the stream page showing a message before any picture (a game that
@@ -115,6 +115,11 @@ function checkGame() {
       const r = v.getBoundingClientRect();
       now = r.width * r.height > window.innerWidth * window.innerHeight * 0.5;
     }
+  }
+  // the game's picture showing: the game has started (told to the app once)
+  if (now && !streamTold) {
+    const v = Array.from(document.querySelectorAll('video')).find(x => !x.paused && x.readyState >= 2 && x.videoWidth > 0);
+    if (v) { streamTold = true; ipcRenderer.send('gfn-stream-started'); }
   }
   if (now !== inGame) {
     inGame = now;
@@ -179,8 +184,22 @@ function checkLaunchError() {
   const line = (box.innerText || '').split('\n').map(t => t.trim()).find(t => LAUNCH_ERROR.test(t)) || '';
   ipcRenderer.send('gfn-launch-error', line);
 }
+// opened for a game from the list and GeForce NOW shows its page: Play is
+// pressed (once a page, in the first minute)
+let playPressed = false;
+const PAGE_START = Date.now();
+function pressPlay() {
+  if (!CFG.game || playPressed || inGame || Date.now() - PAGE_START > 60000) return;
+  const b = Array.from(document.querySelectorAll('button,[role=button],a'))
+    .find(el => !el.closest('[data-gfn]') && visible(el) && /^\s*(play|play now|launch|start)\s*$/i.test(el.innerText || el.getAttribute('aria-label') || ''));
+  if (!b) return;
+  playPressed = true;
+  log(`game from the list: pressed "${(b.innerText || '').trim()}" on its page`);
+  click(b);
+}
 function autoHighlight() {
   checkLaunchError();
+  pressPlay();
   if (inGame || !CFG.nav || osk.isOpen || ON_OFFLINE) return;
   const b = primaryButton();
   if (!b || autoDone.has(b)) return;

@@ -142,7 +142,7 @@ const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8')
 ipcMain.on('gfn-boot', e => {
   e.returnValue = {
     hooks: `(${HOOKS_SRC})(${JSON.stringify(hookConfig())});`,
-    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: GAME_ARG },
+    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: FOR_GAME ? GAME_ARG : '' },
   };
 });
 ipcMain.on('gfn-log', (e, msg) => log(String(msg).slice(0, 500)));
@@ -152,8 +152,9 @@ let launchErrors = 0;
 ipcMain.on('gfn-launch-error', (e, text) => {
   launchErrors++;
   log(`GeForce NOW couldn't start game ${GAME_ARG}: "${String(text).slice(0, 160)}"` + (launchErrors === 1 ? '; trying once more' : '; Close goes back to the list'));
+  if (launchErrors >= 2) { gameGaveUp = true; closeAfterError = true; clearTimeout(wayTimer); }
   if (launchErrors === 1 && win && !win.isDestroyed()) {
-    setTimeout(() => { if (!quitting) win.webContents.reload(); }, 2500);
+    setTimeout(() => { if (!quitting) { way = -1; win.loadURL(HOMEPAGE).catch(() => {}); } }, 2500);
   }
 });
 
@@ -303,36 +304,77 @@ function showOffline(wc, why) {
 <div style="font-weight:400;font-size:22px;color:#bbb">${String(why).replace(/[<&]/g, '')}<br><br>Check the internet connection.<br>A: try again &nbsp;·&nbsp; hold View + Menu: close</div></div></body></html>`;
   wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
 }
-ipcMain.on('gfn-retry', () => { if (win) win.loadURL(startUrl()).catch(() => {}); });
+ipcMain.on('gfn-retry', () => { if (win) { way = -1; win.loadURL(startUrl()).catch(() => {}); } });
 
-const GAME_ARG = (process.argv.find(a => a.startsWith('--gfn-game=')) || '').split('=')[1] || '';
+const argOf = name => ((process.argv.find(a => a.startsWith(`--${name}=`)) || '').split('=')[1] || '').replace(/[^A-Za-z0-9._-]/g, '');
+const GAME_ARG = argOf('gfn-game');
+const GAME_SHORT = argOf('gfn-short');
+const GAME_PARENT = argOf('gfn-parent');
+const FOR_GAME = /^\d+$/.test(GAME_ARG);
 
 // ---------- a game from EmulationStation's list ----------
-// Opened for one game, the app is that game: when the game ends (GeForce NOW
-// leaves its stream page), the app closes and you're back in
-// EmulationStation, never in GeForce NOW's menus. If GeForce NOW first asks
-// you to sign in and then lands on its home page, it's sent on to the game.
-let gameSeen = false, gameResent = 0;
+// GeForce NOW opens on its home page; once it's ready, it's asked to start
+// the game the way NVIDIA's own app does (its "launch this game" link), else
+// through its stream page. A game page with a Play button gets Play pressed
+// (preload.js). The game has started when its picture shows; when it ends
+// (GeForce NOW leaves its stream page), the app closes and you're back in
+// EmulationStation, never in GeForce NOW's menus. If GeForce NOW won't start
+// it at all, you're told, and left in GeForce NOW to pick it yourself.
+const base = () => HOMEPAGE.replace(/#.*$/, '');
+const q = v => encodeURIComponent(v || '');
+const LAUNCH_WAYS = FOR_GAME ? [
+  { name: "NVIDIA's launch link", hash: `#?cmsId=${GAME_ARG}&launchSource=External&shortName=${q(GAME_SHORT)}&parentGameId=${q(GAME_PARENT)}` },
+  { name: 'the stream page', hash: `#/streamer?launchSource=GeForceNOW&cmsId=${GAME_ARG}` },
+] : [];
+let streamStarted = false, way = -1, wayAt = 0, wayTimer = null, gameGaveUp = false, closeAfterError = false;
 function onGfn(url) { try { const u = new URL(url); return u.protocol.startsWith('http') && (/(^|\.)geforcenow\.com$/i.test(u.hostname) || (TEST_HOST && u.host === TEST_HOST)); } catch (e) { return false; } }
+function tryLaunch(wc) {
+  if (streamStarted || quitting || gameGaveUp) return;
+  way++;
+  if (way >= LAUNCH_WAYS.length) {
+    gameGaveUp = true;
+    log(`GeForce NOW wouldn't start game ${GAME_ARG} directly (tried ${LAUNCH_WAYS.map(w => w.name).join(', ')}): left on GeForce NOW to pick it`);
+    wc.send('gfn-toast', "GeForce NOW wouldn't open this game directly. Find it here and press Play, or hold View + Menu to go back.", 9000);
+    return;
+  }
+  wayAt = Date.now();
+  log(`starting game ${GAME_ARG}: ${LAUNCH_WAYS[way].name}`);
+  wc.executeJavaScript(`location.hash = ${JSON.stringify(LAUNCH_WAYS[way].hash)};`).catch(() => {});
+  // no stream after a while, and not waiting on anything (a queue, a message): the next way
+  clearTimeout(wayTimer);
+  wayTimer = setTimeout(() => checkLaunch(wc), 20000);
+}
+function checkLaunch(wc) {
+  if (streamStarted || quitting || gameGaveUp) return;
+  const url = wc.getURL();
+  if (/#\/?streamer/i.test(url)) { wayTimer = setTimeout(() => checkLaunch(wc), 20000); return; }   // still starting (a queue)
+  tryLaunch(wc);
+}
+let homeReadyTimer = null;
 function gameRoute(wc, url) {
-  if (!/^\d+$/.test(GAME_ARG) || quitting || !onGfn(url)) return;
+  if (!FOR_GAME || quitting || !onGfn(url)) return;
   const streaming = /#\/?streamer/i.test(url);
-  if (streaming) { gameSeen = true; return; }
-  if (gameSeen) { quit('the game ended (opened from the game list)'); return; }
-  // not in the game yet, back on GeForce NOW's own pages (after signing in): on to the game
-  if (gameResent < 2) {
-    gameResent++;
-    log('on to the game from the list (after GeForce NOW\'s own pages)');
-    setTimeout(() => { if (!quitting && !gameSeen) wc.loadURL(startUrl()).catch(() => {}); }, 1500);
+  if (streamStarted || closeAfterError) {
+    if (!streaming) quit(streamStarted ? 'the game ended (opened from the game list)' : "GeForce NOW couldn't start the game: back to the list");
+    return;
+  }
+  if (gameGaveUp || streaming) return;
+  if (way < 0) {
+    // GeForce NOW's home page: once it has settled (signed in, loaded), start the game
+    clearTimeout(homeReadyTimer);
+    homeReadyTimer = setTimeout(() => tryLaunch(wc), 3000);
+  } else if (!/[?&]cmsId=/i.test(url)) {
+    // sent back to GeForce NOW's own pages without the game starting: the next way
+    clearTimeout(wayTimer);
+    wayTimer = setTimeout(() => checkLaunch(wc), 4000);
   }
 }
-function startUrl() {
-  if (/^\d+$/.test(GAME_ARG)) {
-    const base = HOMEPAGE.replace(/#.*$/, '');
-    return `${base}#/streamer?launchSource=GeForceNOW&cmsId=${GAME_ARG}`;
-  }
-  return HOMEPAGE;
-}
+ipcMain.on('gfn-stream-started', () => {
+  if (!streamStarted) log(`the game's picture is showing${FOR_GAME ? `: game ${GAME_ARG} started` : ''}`);
+  streamStarted = true;
+  clearTimeout(wayTimer);
+});
+function startUrl() { return HOMEPAGE; }
 
 app.whenReady().then(() => {
   const ses = session.defaultSession;
@@ -344,7 +386,7 @@ app.whenReady().then(() => {
   guard(win.webContents, false);
   win.on('closed', () => quit('window closed'));
   const url = startUrl();
-  log(GAME_ARG ? `straight into game ${GAME_ARG}` : `opening ${where(url)}`);
+  log(FOR_GAME ? `opening GeForce NOW for game ${GAME_ARG}${GAME_SHORT ? ` (${GAME_SHORT})` : ''}` : `opening ${where(url)}`);
   win.loadURL(url).catch(() => {});
   // the graphics settled: a crash count left from before is cleared
   setTimeout(() => { if (gpu.crashes) { try { writeJson(GPU_STATE, { crashes: 0 }); } catch (e) { /* ignore */ } } }, 60000);

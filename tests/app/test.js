@@ -16,8 +16,19 @@ const H = '/tmp/gfnhome';
   await page.waitForTimeout(1200);
   const pad = async (...b) => { await page.evaluate(b => window.postMessage({ __gfnTestPad: b }, '*'), b); await page.waitForTimeout(90); await page.evaluate(() => window.postMessage({ __gfnTestPad: [] }, '*')); await page.waitForTimeout(150); };
   const focused = () => page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? (e.innerText || e.id || e.tagName).trim() : null; });
+  if (process.env.GAME === '100777') {
+    // GeForce NOW sends both ways straight back home (what happened with Enlisted)
+    let closed = false; app.on('close', () => { closed = true; }); await page.waitForTimeout(20000).catch(() => {}); const alive = !closed;
+    const l = fs.readFileSync(H + '/gfn.log', 'utf8');
+    ok(alive, 'bounced back home: the app does not close by itself');
+    ok(/starting game 100777: NVIDIA's launch link/.test(l) && /starting game 100777: the stream page/.test(l), 'both ways tried');
+    ok(/wouldn't start game 100777 directly/.test(l), 'then says so and leaves you in GeForce NOW');
+    if (alive) await app.close();
+    console.log(l);
+    return;
+  }
   if (process.env.GAME === '100099') {
-    await page.waitForTimeout(4500);
+    await page.waitForTimeout(9000);
     const log1 = fs.readFileSync(H + '/gfn.log', 'utf8');
     ok(/couldn't start game 100099.*trying once more/.test(log1), 'a game GeForce NOW can\'t start: tried once more');
     await page.waitForTimeout(1500);
@@ -30,7 +41,9 @@ const H = '/tmp/gfnhome';
     return;
   }
   if (process.env.GAME) {
-    ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url());
+    await page.waitForTimeout(6000);
+    ok(/streamer\?.*cmsId=100003/.test(page.url()), 'GeForce NOW starts the game (launch link, Play pressed): ' + page.url());
+    ok(/game 100003 started/.test(fs.readFileSync(H + '/gfn.log', 'utf8')), 'the game\'s picture showed');
     // the game ends: GeForce NOW goes back to its home page; the app closes instead
     await page.evaluate(() => { location.hash = '#/'; });
     const gone = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
