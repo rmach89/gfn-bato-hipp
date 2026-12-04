@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.2
+
+- **Same box art on every store:** a game listed for two stores (Apex Legends on Steam and the EA app) now shares its pictures, so both get a cover, not just the one whose store had art.
+- **Names with ™ or ® now match the LaunchBox Games Database** ("Apex Legends™" was read as "Apex LegendsTM" and missed). LaunchBox's file is downloaded once more on the next game list update so those games are included.
+
 ## 2.0.1
 
 - **Popups answer with A:** a popup's main button (GeForce NOW's "Agree & Continue", Accept, Continue, OK) is highlighted as soon as the popup appears, and the highlight stays inside the popup until it closes.

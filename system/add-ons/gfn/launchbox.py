@@ -25,7 +25,7 @@ KINDS = {
     "logo": ("Clear Logo",),
     "fanart": ("Fanart - Background", "Screenshot - Gameplay"),
 }
-FORMAT = 2   # the index's layout: an older one (no spines) is built again
+FORMAT = 3   # the index's layout: an older one is built again (2: spines; 3: trademark signs dropped before matching)
 REGIONS = ("", "North America", "United States", "World", "Europe", "United Kingdom")
 EDITION = re.compile(r"\b(game of the year|goty|definitive|deluxe|complete|ultimate|gold|premium|enhanced|remastered|"
                      r"director s cut|anniversary|special|standard|digital|collector s|legendary|royal|launch)\b( edition)?|"
@@ -35,7 +35,9 @@ EDITION = re.compile(r"\b(game of the year|goty|definitive|deluxe|complete|ultim
 def norm(title):
     """A title reduced to what matters for matching: lower case letters and
     digits, "&" as "and", no trademark signs or punctuation."""
-    t = unicodedata.normalize("NFKD", str(title or "")).encode("ascii", "ignore").decode()
+    # (trademark signs go first: NFKD would turn "™" into "TM", "Apex Legends™" into "apex legendstm")
+    t = re.sub(r"[\u2122\u00ae\u00a9\u2120]", " ", str(title or ""))
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
     t = t.lower().replace("&", " and ").replace("'", "")
     t = re.sub(r"[^a-z0-9]+", " ", t)
     return re.sub(r"\s+", " ", t).strip()

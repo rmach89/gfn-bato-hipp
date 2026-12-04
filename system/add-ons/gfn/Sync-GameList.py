@@ -509,6 +509,28 @@ def add_launchbox(games, c):
     log(f"LaunchBox Games Database: {hit} of {len(games)} games found")
 
 
+def share_between_stores(games):
+    """One game sold on two stores (Apex Legends on Steam and the EA app) is
+    two entries: what one has and the other lacks (pictures, its Steam ID
+    for Steam's cover, LaunchBox's record, details) is shared, so both get
+    the same box art."""
+    groups = {}
+    for k, g in games.items():
+        groups.setdefault(launchbox.norm(g.get("title")), []).append(g)
+    for same in groups.values():
+        if len(same) < 2:
+            continue
+        for g in same:
+            for o in same:
+                if o is g:
+                    continue
+                for kind, url in (o.get("images") or {}).items():
+                    g.setdefault("images", {}).setdefault(kind, url)
+                for f in ("steam", "lb", "desc", "genre", "publisher", "developer"):
+                    if not g.get(f) and o.get(f):
+                        g[f] = o[f]
+
+
 def enrich(games, c):
     """Fill in what your library's pages left out (description, genre...) from the
     catalog, if a copy of it is already here (it isn't fetched just for this)."""
@@ -1032,6 +1054,7 @@ def main():
     log(f"{len(games)} games ({mode}).")
     if games:
         add_launchbox(games, c)
+        share_between_stores(games)
 
     # the games first, with the pictures already here; then the pictures
     old_boxes = {k: os.path.join(IMAGES, f"{k}-box3d.png") for k in games
