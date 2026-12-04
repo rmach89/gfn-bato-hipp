@@ -24,9 +24,10 @@ for(let r=0;r<2;r++){const row=document.createElement('div');row.className='row'
 document.getElementById('close').onclick=()=>{document.getElementById('dlg').style.display='none';clicks.push('close')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.getElementById('dlg').style.display='none';clicks.push('esc')}});
 document.getElementById('n-search').onclick=()=>{const q=document.getElementById('q');q.style.display='block';clicks.push('search')};
-document.getElementById('play').onclick=async()=>{location.hash='#/streamer?cmsId='+window.openId;
+document.getElementById('play').onclick=async()=>{document.getElementById('dlg').style.display='none';location.hash='#/streamer?cmsId='+window.openId;
  await fetch('/v2/session?x=1',{method:'POST',body:JSON.stringify({sessionRequestData:{clientRequestMonitorSettings:[{widthInPixels:1280,heightInPixels:720,framesPerSecond:60}],metaData:[{key:'clientPhysicalResolution',value:'{}'}]}})});};
 // the player loading your library
 fetch('/graphql?requestType=panels&query=LIBRARY').then(r=>r.json()).then(j=>window.lib=j);
+if(location.hash.includes('cmsId=100099')){setTimeout(()=>{document.body.insertAdjacentHTML('beforeend','<div class="err-dialog" style="position:fixed;left:30%;top:40%;width:40%;height:15%;background:#222">There was a problem starting your game. Please try to launch it again.<button onclick="this.parentNode.remove();location.hash=\'#/\'">CLOSE</button></div>')},300)}
 setInterval(()=>{const p=navigator.getGamepads();pageSawPads.push(p.filter(Boolean).length)},200);
 </script></body></html>

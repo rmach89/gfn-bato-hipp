@@ -16,6 +16,19 @@ const H = '/tmp/gfnhome';
   await page.waitForTimeout(1200);
   const pad = async (...b) => { await page.evaluate(b => window.postMessage({ __gfnTestPad: b }, '*'), b); await page.waitForTimeout(90); await page.evaluate(() => window.postMessage({ __gfnTestPad: [] }, '*')); await page.waitForTimeout(150); };
   const focused = () => page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? (e.innerText || e.id || e.tagName).trim() : null; });
+  if (process.env.GAME === '100099') {
+    await page.waitForTimeout(4500);
+    const log1 = fs.readFileSync(H + '/gfn.log', 'utf8');
+    ok(/couldn't start game 100099.*trying once more/.test(log1), 'a game GeForce NOW can\'t start: tried once more');
+    await page.waitForTimeout(1500);
+    ok(await focused() === 'CLOSE', 'its message\'s Close is highlighted');
+    await pad(0).catch(() => {});
+    const gone = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
+    ok(gone, 'Close goes back to the list (the app closes)');
+    if (!gone) await app.close();
+    console.log(fs.readFileSync(H + '/gfn.log', 'utf8'));
+    return;
+  }
   if (process.env.GAME) {
     ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url());
     // the game ends: GeForce NOW goes back to its home page; the app closes instead

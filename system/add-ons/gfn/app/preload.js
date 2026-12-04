@@ -102,6 +102,12 @@ const pageHint = () => (ON_GFN ? PAGE_HINT : SIGNIN_HINT);
 let inGame = false;
 function checkGame() {
   let now = /streamer/i.test(location.hash);
+  // the stream page showing a message before any picture (a game that
+  // couldn't start, a queue to confirm): that's a menu, not the game
+  if (now) {
+    const playing = Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.readyState >= 2);
+    if (!playing && scope() !== document.body) now = false;
+  }
   if (!now && document.fullscreenElement) {
     // the stream asks for full screen; a big video in it is the game
     const v = document.fullscreenElement.tagName === 'VIDEO' ? document.fullscreenElement : document.fullscreenElement.querySelector('video');
@@ -148,7 +154,8 @@ function scope() {
 
 // ---------- a popup's main button gets the highlight by itself ----------
 // (GeForce NOW's "Agree & Continue", Accept, Continue, OK...), so A answers it
-const PRIMARY = [/agree\s*(&|and)?\s*continue/i, /^\s*(i\s*)?(agree|accept)( all)?\s*$/i, /^\s*(continue|got it|ok|okay|confirm|yes)\s*$/i];
+const PRIMARY = [/agree\s*(&|and)?\s*continue/i, /^\s*(i\s*)?(agree|accept)( all)?\s*$/i, /^\s*(continue|got it|ok|okay|confirm|yes)\s*$/i,
+  /^\s*(try again|retry|close|dismiss)\s*$/i];
 const autoDone = new WeakSet();
 function primaryButton() {
   const sc = scope();
@@ -161,7 +168,19 @@ function primaryButton() {
   }
   return null;
 }
+// a game from the list that GeForce NOW couldn't start: told to the app (once a page)
+let launchErrorSent = false;
+const LAUNCH_ERROR = /problem starting your game|couldn.t start (the|your) game|unable to (start|launch)|failed to (start|launch)/i;
+function checkLaunchError() {
+  if (!CFG.game || launchErrorSent || !/streamer/i.test(location.hash) || !document.body) return;
+  const box = Array.from(document.querySelectorAll(DIALOGS)).find(el => visible(el) && LAUNCH_ERROR.test(el.innerText || ''));
+  if (!box) return;
+  launchErrorSent = true;
+  const line = (box.innerText || '').split('\n').map(t => t.trim()).find(t => LAUNCH_ERROR.test(t)) || '';
+  ipcRenderer.send('gfn-launch-error', line);
+}
 function autoHighlight() {
+  checkLaunchError();
   if (inGame || !CFG.nav || osk.isOpen || ON_OFFLINE) return;
   const b = primaryButton();
   if (!b || autoDone.has(b)) return;

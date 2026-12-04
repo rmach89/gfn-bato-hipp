@@ -142,10 +142,20 @@ const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8')
 ipcMain.on('gfn-boot', e => {
   e.returnValue = {
     hooks: `(${HOOKS_SRC})(${JSON.stringify(hookConfig())});`,
-    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD },
+    cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: GAME_ARG },
   };
 });
 ipcMain.on('gfn-log', (e, msg) => log(String(msg).slice(0, 500)));
+// GeForce NOW said it couldn't start the game from the list: tried once
+// more; after that its message stays, and Close takes you back to the list
+let launchErrors = 0;
+ipcMain.on('gfn-launch-error', (e, text) => {
+  launchErrors++;
+  log(`GeForce NOW couldn't start game ${GAME_ARG}: "${String(text).slice(0, 160)}"` + (launchErrors === 1 ? '; trying once more' : '; Close goes back to the list'));
+  if (launchErrors === 1 && win && !win.isDestroyed()) {
+    setTimeout(() => { if (!quitting) win.webContents.reload(); }, 2500);
+  }
+});
 
 // ---------- the games your library shows (for the game list) ----------
 // The player asks NVIDIA for its pages of games (GraphQL); the answers with

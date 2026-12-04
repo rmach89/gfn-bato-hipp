@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.6
+
+- **A game GeForce NOW can't start:** when GeForce NOW says "There was a problem starting your game" for a game from the list, the app tries once more by itself. If it fails again, the message's Close is highlighted, and Close takes you back to the list. Both tries are in `gfn.log` with the game's ID.
+- **Messages on the stream page work with the controller:** before the game's picture appears, the stream page's messages (errors, queue questions) get the highlight like any other popup, and Close / Try again are highlighted by themselves.
+
 ## 2.0.5
 
 - **Covers edge to edge:** the cover runs the whole width of the box, left to right, with nothing cut off at any side (a cover close to the box's shape is fitted to it; wide art keeps its blurred backdrop). Every box is drawn again on the next game list update.
