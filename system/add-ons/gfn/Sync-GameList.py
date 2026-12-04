@@ -200,7 +200,36 @@ def game_from_item(item, variant):
         "genre": text_of(item.get("genres")),
         "publisher": text_of(item.get("publisherName") or item.get("publisher")),
         "developer": text_of(item.get("developerName") or item.get("developer")),
+        "controls": controls_of(item),
     }
+
+
+def controls_of(item):
+    """What a game can be played with, where NVIDIA's data says ("pad", "mkb",
+    "touch"): any field about controls or input it carries."""
+    words = []
+
+    def walk(o, key="", depth=0):
+        if depth > 6:
+            return
+        if isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, str(k), depth + 1)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, key, depth + 1)
+        elif isinstance(o, str) and re.search(r"control|input", key, re.I):
+            words.append(o.upper())
+    walk(item)
+    text = " ".join(words)
+    out = []
+    if re.search(r"GAMEPAD|CONTROLLER|JOYSTICK", text):
+        out.append("pad")
+    if re.search(r"KEYBOARD|MOUSE|KBM", text):
+        out.append("mkb")
+    if re.search(r"TOUCH", text):
+        out.append("touch")
+    return out
 
 
 # ---------- your library: the app's saved pages ----------
@@ -526,9 +555,65 @@ def share_between_stores(games):
                     continue
                 for kind, url in (o.get("images") or {}).items():
                     g.setdefault("images", {}).setdefault(kind, url)
-                for f in ("steam", "lb", "desc", "genre", "publisher", "developer"):
+                for f in ("steam", "lb", "desc", "genre", "publisher", "developer", "controls", "pad_support"):
                     if not g.get(f) and o.get(f):
                         g[f] = o[f]
+
+
+# ---------- controller support, from Steam's store ----------
+STEAM_DETAILS = os.environ.get("GFN_STEAM_DETAILS_URL", "https://store.steampowered.com/api/appdetails?appids={id}&filters=categories")
+STEAM_CONTROLS = os.path.join(FILES, "steam-controls.json")
+
+
+def steam_controls(games):
+    """Controller support for the games with a Steam ID, from Steam's store
+    (its "Full controller support" / "Partial Controller Support" labels).
+    Kept 60 days (a failed lookup: 3); at most 150 lookups a run, a little
+    apart (Steam limits how fast it may be asked), the rest next time."""
+    cache = read_json(STEAM_CONTROLS, {})
+    now = time.time()
+    todo = []
+    for g in games.values():
+        sid = str(g.get("steam") or "")
+        if not sid.isdigit():
+            continue
+        hit = cache.get(sid)
+        if hit and now - hit.get("at", 0) < (60 if hit.get("pad") else 3) * 86400:
+            continue
+        if sid not in todo:
+            todo.append(sid)
+    if todo:
+        log(f"Asking Steam which games work with a controller ({min(len(todo), 150)} of {len(todo)})...")
+    asked = 0
+    for sid in todo[:150]:
+        try:
+            data = json.loads(get(STEAM_DETAILS.format(id=sid), timeout=20))
+            d = (data.get(sid) or {})
+            cats = {int(x.get("id", 0)) for x in ((d.get("data") or {}).get("categories") or []) if isinstance(x, dict)}
+            pad = "full" if 28 in cats else "partial" if 18 in cats else "none" if d.get("success") else ""
+            cache[sid] = {"pad": pad, "at": now}
+            asked += 1
+        except Exception as e:
+            cache[sid] = {"pad": "", "at": now}
+            if "429" in str(e):
+                log("  Steam asked us to slow down: the rest next time")
+                break
+        time.sleep(0.35)
+    if todo:
+        try:
+            write_atomic(STEAM_CONTROLS, json.dumps(cache))
+        except OSError:
+            pass
+    for g in games.values():
+        hit = cache.get(str(g.get("steam") or ""))
+        feats = list(g.get("controls") or [])
+        if hit and hit.get("pad") in ("full", "partial"):
+            if "pad" not in feats:
+                feats.insert(0, "pad")
+        if hit and hit.get("pad") and "mkb" not in feats:
+            feats.append("mkb")   # a PC game Steam knows: keyboard and mouse
+        g["controls"] = feats
+        g["pad_support"] = hit.get("pad") if hit else ""
 
 
 def enrich(games, c):
@@ -680,12 +765,15 @@ def make_boxes(games, state):
     except Exception:
         logo = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
     redo = state.get("box3d_version") != gamebox3d.VERSION
+    feats_had = state.setdefault("box_features", {})
 
     def one(k):
         g = games[k]
         out = os.path.join(IMAGES, f"{k}-box3d.png")
-        if os.path.exists(out) and not redo:
+        feats = [f for f in (g.get("controls") or []) if f in gamebox3d.FEATURES]
+        if os.path.exists(out) and not redo and feats_had.get(k, []) == feats:
             return k, out
+        feats_had[k] = feats
         src = have(os.path.join(IMAGES, f"{k}-cover")) or have(os.path.join(IMAGES, f"{k}-image"))
         if not src:
             return k, ""
@@ -695,7 +783,8 @@ def make_boxes(games, state):
         except Exception:
             spine = None
         try:
-            img = gamebox3d.make(open_picture(src), g["title"], logo, store=g.get("store"), spine=spine)
+            img = gamebox3d.make(open_picture(src), g["title"], logo, store=g.get("store"), spine=spine,
+                                 features=[f for f in (g.get("controls") or []) if f in gamebox3d.FEATURES])
             tmp = out + ".tmp.png"
             img.save(tmp, optimize=True)
             os.replace(tmp, out)
@@ -890,7 +979,10 @@ def list_games(games, boxes, state):
         sub(e, "path", rel)
         sub(e, "name", name)
         desc = g.get("desc") or f"{g['title']} on GeForce NOW."
-        sub(e, "desc", desc + (f"\n\nPlays from your {store} library." if store and store != "Free to play" else ""))
+        ctl = {"full": "Full controller support.", "partial": "Partial controller support (some parts need a keyboard and mouse).",
+               "none": "Keyboard and mouse (no controller support on Steam)."}.get(g.get("pad_support", ""), "")
+        sub(e, "desc", desc + (f"\n\nPlays from your {store} library." if store and store != "Free to play" else "")
+            + (f"\n{ctl}" if ctl else ""))
         pics = {}
         for kind in ("image", "cover", "fanart", "marquee"):
             p = have(os.path.join(IMAGES, f"{k}-{kind}"))
@@ -1055,6 +1147,12 @@ def main():
     if games:
         add_launchbox(games, c)
         share_between_stores(games)
+        if c.get("control_badges", True) is not False:
+            try:
+                steam_controls(games)
+            except Exception as e:
+                log(f"  Steam's controller information couldn't be read ({e})")
+            share_between_stores(games)
 
     # the games first, with the pictures already here; then the pictures
     old_boxes = {k: os.path.join(IMAGES, f"{k}-box3d.png") for k in games

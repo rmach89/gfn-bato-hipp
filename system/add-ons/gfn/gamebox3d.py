@@ -127,7 +127,7 @@ def _tile(face, rating, art_box, k=(TILE_H - 2) / 130):
 # ---------- what the game can be played with (bottom left of the cover) ----------
 # "mkb": keyboard and mouse, "touch": a touch screen (Microsoft's own lists of
 # cloud games that support them). Dark tiles with a white edge, like the rating.
-FEATURES = ("mkb", "touch")
+FEATURES = ("pad", "mkb", "touch")   # controller, keyboard and mouse, touch
 
 
 def _icon_mkb(s):
@@ -183,7 +183,29 @@ def _icon_touch(s):
     return im.resize((s, s), Image.Resampling.LANCZOS)
 
 
-ICONS = {"mkb": _icon_mkb, "touch": _icon_touch}
+def _icon_pad(s):
+    """A game controller, white on transparent, s x s."""
+    k = 4; S = s * k
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    W = (255, 255, 255, 255)
+    # the body: a wide rounded bar with two grips
+    d.rounded_rectangle([0.10 * S, 0.30 * S, 0.90 * S, 0.62 * S], radius=0.16 * S, fill=W)
+    d.ellipse([0.04 * S, 0.36 * S, 0.36 * S, 0.80 * S], fill=W)
+    d.ellipse([0.64 * S, 0.36 * S, 0.96 * S, 0.80 * S], fill=W)
+    cut = Image.new("L", (S, S), 0); cd = ImageDraw.Draw(cut)
+    # D-pad on the left
+    cx, cy, a, b = 0.27 * S, 0.47 * S, 0.11 * S, 0.035 * S
+    cd.rectangle([cx - a, cy - b, cx + a, cy + b], fill=255)
+    cd.rectangle([cx - b, cy - a, cx + b, cy + a], fill=255)
+    # four buttons on the right
+    for dx, dy in ((0, -0.075), (0, 0.075), (-0.075, 0), (0.075, 0)):
+        x, y, r = 0.73 * S + dx * S, 0.47 * S + dy * S, 0.032 * S
+        cd.ellipse([x - r, y - r, x + r, y + r], fill=255)
+    a_ = im.getchannel("A"); a_.paste(0, (0, 0), cut); im.putalpha(a_)
+    return im.resize((s, s), Image.Resampling.LANCZOS)
+
+
+ICONS = {"pad": _icon_pad, "mkb": _icon_mkb, "touch": _icon_touch}
 
 # the store a GeForce NOW game plays from, as a badge with its name (plain
 # lettering, in the same dark tile as the control badges), first in the row
