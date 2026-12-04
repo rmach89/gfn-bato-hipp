@@ -26,12 +26,18 @@ window_on() { ! grep -qE '"sign_in_window": *false' /userdata/system/add-ons/gfn
 
 open_url() {
     local url="$1"
-    printf '%s\n' "$url" > "$URL_FILE"
+    printf '%s\n' "$url" > "$URL_FILE" 2>/dev/null || say "couldn't save the address in $URL_FILE (permissions)"
     if window_on && [ -f /userdata/system/add-ons/gfn/Signin-Window.sh ]; then
-        if ! pgrep -f 'signin-runtime/electron' >/dev/null 2>&1; then
-            setsid bash /userdata/system/add-ons/gfn/Signin-Window.sh "$url" < /dev/null > /dev/null 2>&1 &
-            say "opened NVIDIA's sign-in page in the GeForce NOW sign-in window"
+        # a sign-in window still open from before (an earlier try, or one that
+        # never showed): closed, so this one opens with the new page
+        old="$(pgrep -f 'signin-runtime/electron' 2>/dev/null | tr '\n' ' ')"
+        if [ -n "$old" ]; then
+            say "a sign-in window from before was still running ($old); closing it"
+            pkill -f 'signin-runtime/electron' 2>/dev/null; sleep 1
+            pkill -9 -f 'signin-runtime/electron' 2>/dev/null
         fi
+        setsid bash /userdata/system/add-ons/gfn/Signin-Window.sh "$url" < /dev/null > /dev/null 2>&1 &
+        say "opening NVIDIA's sign-in page in the GeForce NOW sign-in window (as $(id -un), display ${WAYLAND_DISPLAY:-${DISPLAY:-none}}; its log: gfn-signin.log)"
         return 0
     fi
     say "NVIDIA's app asked to open its sign-in page; the sign-in window is off, so its address is only saved in $URL_FILE."

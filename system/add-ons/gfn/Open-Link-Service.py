@@ -407,9 +407,12 @@ def main():
             got = bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                            "su", (NAME, 4))
             if not got or got[0] != 1:
-                log("this system opens links itself (a browser): NVIDIA's sign-in is left to it")
-                open(SYSTEM_OPENS, "w").close()
                 bus = None
+                if os.environ.get("GFN_BROWSER_HERE") == "1":
+                    log("a web browser is installed: NVIDIA's sign-in is left to it")
+                    open(SYSTEM_OPENS, "w").close()
+                else:
+                    log("the desktop's link service is running (no browser): it opens the sign-in window")
         except OSError as e:
             log(f"couldn't reach the session bus ({e})")
             bus = None

@@ -141,21 +141,28 @@ fi
 # wants a web browser. Its "browser" here is sandbox/open-link, which passes
 # the address out to Open-Link-Service.py (no browser is installed or used).
 # XDG_CURRENT_DESKTOP=X-Generic: xdg-open goes by BROWSER, whatever desktop.
-# A system that opens links itself (a desktop link service, which opens its
-# browser) is left alone: the sign-in goes to its browser.
-chmod +x "$FILES/sandbox/open-link" 2>/dev/null
-system_opens_links() {
-    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
-    command -v dbus-send >/dev/null 2>&1 || return 1
-    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && return 0
-    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.ListActivatableNames 2>/dev/null | grep -q '"org.freedesktop.portal.Desktop"'
-}
-if system_opens_links; then
-    echo "sign-in: this system opens links itself (a browser); it's left to do that"
+# A system with a real web browser (a desktop) gets the sign-in there.
+# Without one (Batocera, HippOS) it goes to the add-on's sign-in window:
+# - HippOS has the desktop's "open this link" service (xdg-desktop-portal)
+#   but no browser behind it: while the app is open, the sign-in window is
+#   registered as the handler for web links (Link-Handler.sh), so the
+#   service opens NVIDIA's page there; taken back when the app closes.
+# - the app's own "browser" setting and its printed address are caught
+#   too (Open-Link-Service.py).
+chmod +x "$FILES/sandbox/open-link" "$FILES/Link-Handler.sh" 2>/dev/null
+LINK_HANDLER=""
+if bash "$FILES/Link-Handler.sh" browser; then
+    echo "sign-in: a web browser is installed; the sign-in is left to it"
+    export GFN_BROWSER_HERE=1
 else
-    FP+=("--filesystem=$FILES/sandbox" "--env=BROWSER=$FILES/sandbox/open-link" "--env=XDG_CURRENT_DESKTOP=X-Generic")
+    echo "sign-in: no web browser; NVIDIA's sign-in page opens in the add-on's sign-in window"
+    FP+=("--filesystem=$FILES/sandbox" "--env=BROWSER=$FILES/sandbox/open-link")
+    if bash "$FILES/Link-Handler.sh" portal; then
+        bash "$FILES/Link-Handler.sh" add && LINK_HANDLER=1 \
+            && echo "sign-in: the desktop's link service will open web links in the sign-in window while GeForce NOW is open"
+    else
+        FP+=("--env=XDG_CURRENT_DESKTOP=X-Generic")
+    fi
 fi
 if [ -n "$ROUTE" ]; then
     # straight into the game: the app's own direct-launch option (what its
@@ -187,6 +194,8 @@ setsid python3 "$FILES/Exit-Watcher.py" "$APP" < /dev/null > /dev/null 2>&1 &
 wait "$APP"
 echo "$(date): GeForce NOW closed (code $?)"
 [ -n "$OWN_BUS" ] && kill "$OWN_BUS" 2>/dev/null
+# web links back to how they were
+[ -n "$LINK_HANDLER" ] && bash "$FILES/Link-Handler.sh" remove
 [ -n "$HOTKEYS" ] && hippos-hotkeys --default-context >/dev/null 2>&1
 
 if [ -n "$TRIGGER" ]; then

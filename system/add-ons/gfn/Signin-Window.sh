@@ -31,6 +31,10 @@ else
     export DISPLAY="${DISPLAY:-:0}"
     SCREEN="--ozone-platform=x11"
 fi
+# the display's access key stays the user's own (HippOS's X display needs it;
+# it's found through HOME, which changes just below)
+if [ -z "$XAUTHORITY" ] && [ -f "$HOME/.Xauthority" ]; then export XAUTHORITY="$HOME/.Xauthority"; fi
+echo "as $(id -un), display ${WAYLAND_DISPLAY:-$DISPLAY}${XAUTHORITY:+, X key $XAUTHORITY}"
 # its own profile (cookies of this sign-in only), kept apart from everything else
 export HOME="$FILES/signin-profile"
 mkdir -p "$HOME"

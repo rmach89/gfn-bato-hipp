@@ -58,7 +58,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py Link-Handler.sh sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js signin-app/package.json lib/x64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -70,10 +70,10 @@ fi
 mkdir -p "$ES" "$ROMS/images" || { echo "Install failed: could not create folders."; exit 1; }
 
 # strip any Windows line endings picked up while copying, then set permissions
-for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js; do
+for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Setup-App.sh Exit-Watcher.py Open-Link-Service.py Link-Handler.sh sandbox/open-link Signin-Helper.sh gfn-settings.sh gfn-settings-ui.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Signin-Window.sh Signin-Engine.py signin-app/main.js signin-app/signin-page.js; do
     tr -d '\r' < "$FILES/$f" > "$FILES/$f.tmp" && mv "$FILES/$f.tmp" "$FILES/$f"
 done
-chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Setup-App.sh" "$FILES/Exit-Watcher.py" "$FILES/Signin-Helper.sh" "$FILES/Open-Link-Service.py" "$FILES/sandbox/open-link" "$FILES/Signin-Window.sh" "$FILES/Signin-Engine.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"
+chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Setup-App.sh" "$FILES/Exit-Watcher.py" "$FILES/Signin-Helper.sh" "$FILES/Open-Link-Service.py" "$FILES/Link-Handler.sh" "$FILES/sandbox/open-link" "$FILES/Signin-Window.sh" "$FILES/Signin-Engine.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"
 
 # --- Launch Single Game (optional: install.sh asks; GFN_SINGLE_LAUNCH=yes/no) ---
 # Two EmulationStation event scripts: when you pick a system that holds
@@ -451,6 +451,17 @@ if [ -s "$FILES/hippos-theme-files.txt" ]; then
     done < "$FILES/hippos-theme-files.txt"
 fi
 rm -f "$ES/scripts/start/gfn-theme-logo.sh" "$FILES/hippos-theme-files.txt"
+# web links: if a launch left the sign-in window as their handler, put them back
+# (in the home of the user EmulationStation runs as: hippos on HippOS)
+if [ -f "$FILES/sandbox/.link-handler-added" ] || [ -f "$FILES/Link-Handler.sh" ]; then
+    lu="${GFN_HIPPOS_USER:-hippos}"
+    if [ "$(id -u)" = 0 ] && id "$lu" >/dev/null 2>&1 && [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ]; then
+        lh="$(getent passwd "$lu" | cut -d: -f6)"
+        runuser -u "$lu" -- env HOME="$lh" GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
+    else
+        GFN_HOME="$FILES" bash "$FILES/Link-Handler.sh" remove 2>/dev/null
+    fi
+fi
 
 # nothing of this package in Ports (also clears entries from older versions)
 rm -f "$PORTS/Install GeForce NOW.sh" "$PORTS/Uninstall GeForce NOW.sh"
@@ -590,6 +601,18 @@ CUSTOM_EOF
 fi
 echo "$MODE" > "$FILES/persist-mode"
 
+# HippOS: EmulationStation runs as its own user (hippos), which opens GeForce
+# NOW and Settings: the add-on's folders are that user's, as HippOS keeps
+# its own (an install run as root would leave them read-only for it)
+if [ "$OS" = hippos ] && [ "$(id -u)" = 0 ]; then
+    hu="${GFN_HIPPOS_USER:-hippos}"
+    if id "$hu" >/dev/null 2>&1; then
+        hg="$(id -gn "$hu")"
+        chown -R "$hu:$hg" "$FILES" "$ROMS" 2>/dev/null
+        for f in "$LOGDIR"/gfn*.log "$LOGDIR"/gfn-signin-url.txt; do [ -e "$f" ] && chown "$hu:$hg" "$f"; done
+        echo "HippOS: the add-on's files belong to $hu (EmulationStation's user)."
+    fi
+fi
 echo "Installed. Restart EmulationStation to see GeForce NOW in the carousel."
 echo "To remove it later: F1 > Applications > GeForce NOW Uninstaller,"
 echo "or run: bash /userdata/system/add-ons/gfn/uninstall.sh"
