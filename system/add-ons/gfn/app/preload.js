@@ -199,8 +199,12 @@ function selectables() {
   // NVIDIA's game tiles and menu items are often plain boxes you click:
   // anything with a pointer cursor counts (the outermost of a stack)
   if (ON_GFN) {
-    for (const el of root.querySelectorAll('div,li,span,img,section,article,figure,[class*=tile],[class*=card]')) {
-      if (set.has(el)) continue;
+    // every element (icons too: an X drawn as a picture, <svg> or an icon tag), or
+    // on a very big page the usual boxes
+    const all = root.querySelectorAll('*');
+    const pool = all.length < 8000 ? all : root.querySelectorAll('div,li,span,img,svg,i,section,article,figure,[class*=tile],[class*=card],[class*=icon],[class*=close],[class*=btn],[class*=button]');
+    for (const el of pool) {
+      if (set.has(el) || (el.ownerSVGElement && el.tagName.toLowerCase() !== 'svg')) continue;
       const cs = getComputedStyle(el);
       if (cs.cursor !== 'pointer') continue;
       const p = el.parentElement;
@@ -208,11 +212,41 @@ function selectables() {
       set.add(el);
     }
   }
-  cache = Array.from(set).filter(el => !el.closest('[data-gfn]') && visible(el))
+  let list = Array.from(set).filter(el => !el.closest('[data-gfn]') && visible(el))
     // the outermost of nested selectables (a tile, not the picture in it)
     .filter((el, i, all) => !all.some(o => o !== el && o.contains(el) && o.matches(SELECTABLE + ',div,li,section,article,figure') && rectNear(o, el)));
+  // a box holding several things to select (a whole row of games, a
+  // section) is a container, not a stop for the highlight
+  list = list.filter(el => list.filter(o => o !== el && el.contains(o)).length < 2);
+  cache = mergeCards(list, root);
   cacheAt = now;
   return cache;
+}
+// One game card that GeForce NOW makes of two clickable parts (its picture
+// and, under it, its name) is one stop for the highlight: the card is
+// highlighted, and A presses its picture.
+const pressTarget = new WeakMap();
+function mergeCards(list, root) {
+  const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  const used = new Set(), out = [];
+  for (const el of list) {
+    if (used.has(el)) continue;
+    let p = el.parentElement, card = null, parts = null;
+    for (let i = 0; i < 3 && p && p !== root && p !== document.body; i++, p = p.parentElement) {
+      const inside = list.filter(o => p.contains(o));
+      if (inside.length < 2) continue;
+      // the card: only these few parts, wrapped closely round them
+      if (inside.length <= 3 && area(p) <= inside.reduce((t, o) => t + area(o), 0) * 1.9) { card = p; parts = inside; }
+      break;
+    }
+    if (card) {
+      parts.forEach(o => used.add(o));
+      // A presses the biggest part (the picture)
+      pressTarget.set(card, parts.slice().sort((a, b) => area(b) - area(a))[0]);
+      if (!out.includes(card)) out.push(card);
+    } else out.push(el);
+  }
+  return out;
 }
 function rectNear(a, b) {
   const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
@@ -235,6 +269,8 @@ function mark(el) {
   el.setAttribute('data-gfn-focus', '');
   try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  // (a row scrolls sideways to show it; the page itself never does)
+  setTimeout(() => { if (window.scrollX) window.scrollTo({ left: 0, top: window.scrollY }); if (document.body.scrollLeft) document.body.scrollLeft = 0; }, 350);
 }
 function centre(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r }; }
 function firstOnScreen(all) {
@@ -275,7 +311,9 @@ function click(el) {
     el.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerType: 'mouse', isPrimary: true }, o)));
     el.dispatchEvent(new MouseEvent('mouseup', o));
   } catch (e) { /* ignore */ }
-  el.click();
+  // (a picture drawn as <svg> has no click() of its own)
+  if (typeof el.click === 'function') el.click();
+  else el.dispatchEvent(new MouseEvent('click', o));
 }
 function press(el) {
   if (!el) return;
@@ -285,7 +323,7 @@ function press(el) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return;
   }
-  click(el);
+  click(pressTarget.get(el) || el);
   cache = null;
 }
 function key(name, code, target) {
@@ -294,7 +332,19 @@ function key(name, code, target) {
   t.dispatchEvent(new KeyboardEvent('keydown', o));
   t.dispatchEvent(new KeyboardEvent('keyup', o));
 }
+// a panel's close button (an X): its label, its name or just the X sign
+const CLOSE_SEL = '[aria-label*="close" i],[title*="close" i],[class*="close" i],[data-testid*="close" i],[aria-label*="dismiss" i]';
+function closeButton() {
+  const sc = scope();
+  const found = Array.from(sc.querySelectorAll(CLOSE_SEL)).concat(
+    Array.from(sc.querySelectorAll('button,span,div,i,a')).filter(el => /^\s*[×✕✖xX]\s*$/.test(el.textContent || '') && !el.children.length))
+    .filter(el => !el.closest('[data-gfn]') && visible(el));
+  // the one most in front: the last on the page
+  return found.length ? found[found.length - 1] : null;
+}
 function back() {
+  const x = closeButton();
+  if (x) { click(x); cache = null; log('B: pressed the panel\'s close button'); return; }
   if (scope() !== document.body) { key('Escape'); setTimeout(() => { cache = null; }, 200); return; }
   const atHome = ON_GFN && /#\/?(layout\/)?(games)?\/?$/i.test(location.hash || '#/');
   if (!atHome && history.length > 1) history.back();

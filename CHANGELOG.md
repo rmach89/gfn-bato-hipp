@@ -2,6 +2,12 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.10
+
+- **One stop per game:** a game card is one stop for the highlight (it used to stop on the picture, then again on the name under it); A starts it.
+- **No more green bar round a whole row:** a row of games, or any box holding several things to select, is never highlighted itself, and the page no longer slides sideways when the highlight moves.
+- **The X on a game's banner:** icon-only buttons (an X drawn as a picture) can be highlighted and pressed, and B presses a panel's X to close it.
+
 ## 2.0.9
 
 - **NVIDIA's own covers for your library and picked games:** a game with no NVIDIA pictures (Caliber, for one) now gets them from NVIDIA's game catalog, which is read when such a game is in the list (and kept a few days), matched by the game's ID or its name. Pictures in the other shape GeForce NOW's own pages use are read too.

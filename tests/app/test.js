@@ -79,6 +79,25 @@ const H = '/tmp/gfnhome';
   ok(await page.evaluate(() => document.getElementById('q').value) === 'qq', 'typing into search');
   await page.screenshot({ path: '/tmp/gfn-app-menus.png' });
   await pad(1);
+  // a card of two clickable parts (picture and name) is one stop
+  await pad(13); await pad(13); await pad(13); await pad(13);
+  const card = await page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? e.className + '|' + (e.innerText || '').trim() : null; });
+  ok(/^card\|/.test(card || ''), 'a game card (picture + name) is highlighted as one: ' + card);
+  await pad(15);
+  const card2 = await page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? e.className + '|' + (e.innerText || '').trim() : null; });
+  ok(card2 === 'card|Just Cause 3', 'right: the next card, not the same card\'s name: ' + card2);
+  await pad(0);
+  ok((await page.evaluate(() => window.clicks)).includes('card:Just Cause 3'), 'A presses the card\'s picture');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // a panel with an X drawn as a picture (GeForce NOW's game banner): reachable, and B presses it
+  await page.evaluate(() => { document.getElementById('hero').style.display = 'block'; window.scrollTo(0, 0); });
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => { const el = document.getElementById('heroX'); el.setAttribute('data-probe', '1'); return true; }), 'banner shown');
+  let reached = false;
+  for (let i = 0; i < 12 && !reached; i++) { await pad(i < 6 ? 12 : 15); reached = await page.evaluate(() => document.getElementById('heroX').hasAttribute('data-gfn-focus')); }
+  ok(reached, 'the X (a picture) can be highlighted');
+  await pad(1);
+  ok((await page.evaluate(() => window.clicks)).includes('heroX'), 'B presses the panel\'s X');
   // into a game: open Hades again, Play
   await pad(12); await pad(12); 
   await page.evaluate(() => { document.querySelectorAll('.tile')[2].click(); document.getElementById('play').click(); });
