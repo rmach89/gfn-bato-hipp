@@ -25,7 +25,13 @@ say() { echo "$(date '+%Y-%m-%d %H:%M:%S')  sign-in helper: $*" >> "$LOG"; }
 window_on() { ! grep -qE '"sign_in_window": *false' /userdata/system/add-ons/gfn/config.json 2>/dev/null; }
 
 open_url() {
-    local url="$1"
+    local url="$1" where="${1%%\?*}"
+    # only NVIDIA's sign-in page opens the window: other links the app opens
+    # (at start-up, say) have no browser to go to here, and are left alone
+    if ! printf '%s' "$url" | grep -qiE '^https://[a-z0-9.-]*nvidia\.com/[^?]*(authorize|oauth|o-auth|login|signin|sign-in)'; then
+        say "NVIDIA's app opened $where (not its sign-in page): left alone, there's no browser for it"
+        return 0
+    fi
     printf '%s\n' "$url" > "$URL_FILE" 2>/dev/null || say "couldn't save the address in $URL_FILE (permissions)"
     if window_on && [ -f /userdata/system/add-ons/gfn/Signin-Window.sh ]; then
         # a sign-in window still open from before (an earlier try, or one that
@@ -37,7 +43,7 @@ open_url() {
             pkill -9 -f 'signin-runtime/electron' 2>/dev/null
         fi
         setsid bash /userdata/system/add-ons/gfn/Signin-Window.sh "$url" < /dev/null > /dev/null 2>&1 &
-        say "opening NVIDIA's sign-in page in the GeForce NOW sign-in window (as $(id -un), display ${WAYLAND_DISPLAY:-${DISPLAY:-none}}; its log: gfn-signin.log)"
+        say "opening NVIDIA's sign-in page ($where) in the GeForce NOW sign-in window (as $(id -un), display ${WAYLAND_DISPLAY:-${DISPLAY:-none}}; its log: gfn-signin.log)"
         return 0
     fi
     say "NVIDIA's app asked to open its sign-in page; the sign-in window is off, so its address is only saved in $URL_FILE."
