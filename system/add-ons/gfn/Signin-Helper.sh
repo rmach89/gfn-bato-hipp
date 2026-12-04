@@ -32,6 +32,12 @@ open_url() {
         say "NVIDIA's app opened $where (not its sign-in page): left alone, there's no browser for it"
         return 0
     fi
+    # a silent "still signed in?" check (prompt=none) shows nothing to anyone:
+    # no window for it (the app carries on by itself)
+    if printf '%s' "$url" | grep -qiE '[?&]prompt=none(&|$)'; then
+        say "NVIDIA's app checked its sign-in in the background ($where, prompt=none): no window for that"
+        return 0
+    fi
     printf '%s\n' "$url" > "$URL_FILE" 2>/dev/null || say "couldn't save the address in $URL_FILE (permissions)"
     if window_on && [ -f /userdata/system/add-ons/gfn/Signin-Window.sh ]; then
         # a sign-in window still open from before (an earlier try, or one that
