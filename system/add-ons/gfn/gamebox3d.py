@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 GREEN = (118, 185, 0)
 LIME = (150, 215, 40)
-VERSION = 8  # bump to redraw every box after a design change (... 6: Xbox logo; 7: more store logos, spine scans, banners replaced by the header; 8: tall covers shown whole)
+VERSION = 9  # bump to redraw every box after a design change (... 6: Xbox logo; 7: more store logos, spine scans, banners replaced by the header; 8: tall covers shown whole; 9: the picture edge to edge)
 
 
 def _font(size):
@@ -346,8 +346,16 @@ def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
     band = banner_height(rgb) if rgb.width <= rgb.height * 0.9 else 0
     if band:
         rgb = rgb.crop((0, round(rgb.height * band) + 1, rgb.width, rgb.height))
-    size = (W - 2 * edge, H - head - 5 - edge)
-    if rgb.width > rgb.height * 0.9:
+    # the picture runs the whole width of the front, edge to edge
+    edge = 0
+    size = (W, H - head - 5)
+    ratio = (rgb.width / rgb.height) / (size[0] / size[1])
+    if 0.85 <= ratio <= 1.15:
+        # about the box's shape (Steam's 2:3 covers, box scans): the whole
+        # picture, nothing cut off, across the whole front (a little wider or
+        # narrower than it was to make it fit)
+        art = rgb.resize(size, Image.Resampling.LANCZOS)
+    elif rgb.width > rgb.height * 0.9:
         # wide art (GeForce NOW's key art): the whole picture across the box,
         # on a blurred, darkened copy of itself filling the rest
         art = ImageOps.fit(rgb, size, Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(28))
@@ -359,20 +367,11 @@ def _front(cover, logo, W=640, H=960, rating=None, features=None, store=None):
         art.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(14)))
         art.paste(wide, (0, y))
     else:
-        # tall art (a box scan, Steam's cover): the whole picture, nothing
-        # cut off; a cover whose shape differs a little from the box's (Steam's
-        # 2:3 covers) is shown whole, with a blurred copy of itself in the gaps
+        # much taller than the box: the whole picture, a blurred copy of it at the sides
         whole = ImageOps.contain(rgb, size, Image.Resampling.LANCZOS)
-        if whole.size == size:
-            art = whole
-        else:
-            art = ImageOps.fit(rgb, size, Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(22))
-            art = Image.blend(art, Image.new("RGB", size, (0, 0, 0)), 0.35)
-            x, y = (size[0] - whole.width) // 2, 0 if band else (size[1] - whole.height) // 2
-            sh = Image.new("L", size, 0)
-            ImageDraw.Draw(sh).rectangle([x - 4, y + 4, x + whole.width + 4, y + whole.height + 8], fill=150)
-            art.paste((0, 0, 0), (0, 0), sh.filter(ImageFilter.GaussianBlur(10)))
-            art.paste(whole, (x, y))
+        art = ImageOps.fit(rgb, size, Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(22))
+        art = Image.blend(art, Image.new("RGB", size, (0, 0, 0)), 0.35)
+        art.paste(whole, ((size[0] - whole.width) // 2, 0 if band else (size[1] - whole.height) // 2))
     face.paste(art, (edge, head + 5))
     _tile(face, rating, (edge, head + 5, edge + art.width, head + 5 + art.height))
     badges(face, features, (edge, head + 5, edge + art.width, head + 5 + art.height), store=store)
