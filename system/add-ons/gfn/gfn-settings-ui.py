@@ -68,6 +68,8 @@ LIST_CHOICES = [
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
     ("nvidia", "NVIDIA only", "Games GeForce NOW plays on its own: no store to link, no game account."),
     ("library_nvidia", "Library + NVIDIA only", "Your library, plus the NVIDIA-only games."),
+    ("nvidia_free", "NVIDIA only free-to-play", "Free-to-play games that don't need Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net."),
+    ("library_nvidia_free", "Library + NVIDIA only free-to-play", "Your library, plus the NVIDIA only free-to-play games."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
     ("off", "Off", "Just GeForce NOW itself in the list."),
 ]
@@ -573,7 +575,7 @@ class App:
         return d, x0, y0
 
     def draw_choose(self, im):
-        row = self.u(96)
+        row = min(self.u(96), (self.H - self.u(40) - self.u(220)) // len(LIST_CHOICES))
         w, h = self.u(1100), min(self.H - self.u(40), self.u(130) + len(LIST_CHOICES) * row + self.u(90))
         d, x0, y0 = self.panel(im, w, h)
         d.text((x0 + self.u(50), y0 + self.u(46)), "Game list in EmulationStation", font=self.font(self.u(40), True), fill=TEXT)
@@ -587,9 +589,10 @@ class App:
             d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=GREEN if sel or k == cur else DIM, width=self.u(3))
             if k == cur:
                 d.ellipse((cx - r + self.u(7), cy - r + self.u(7), cx + r - self.u(7), cy + r - self.u(7)), fill=GREEN)
-            d.text((x0 + self.u(112), y + self.u(12)), name, font=self.font(self.u(32), True), fill=TEXT)
-            d.text((x0 + self.u(112), y + self.u(52)), self.fit(d, help_, self.font(self.u(22)), w - self.u(160)),
-                   font=self.font(self.u(22)), fill=DIM)
+            k = row / self.u(96)   # smaller text when there are many choices
+            d.text((x0 + self.u(112), y + round(self.u(12) * k)), name, font=self.font(round(self.u(32) * k), True), fill=TEXT)
+            d.text((x0 + self.u(112), y + round(self.u(52) * k)), self.fit(d, help_, self.font(round(self.u(22) * k)), w - self.u(160)),
+                   font=self.font(round(self.u(22) * k)), fill=DIM)
         d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Choose (the list updates)      B  Back",
                font=self.font(self.u(24)), fill=DIM)
 
