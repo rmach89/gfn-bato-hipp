@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.3
+
+- **Whole covers on the 3D boxes:** a tall cover (Steam's, a box scan) is no longer trimmed to the box's shape; the whole picture shows, with a blurred copy of itself in the thin gaps at the sides. Every box is drawn again on the next game list update.
+
 ## 2.0.2
 
 - **Same box art on every store:** a game listed for two stores (Apex Legends on Steam and the EA app) now shares its pictures, so both get a cover, not just the one whose store had art.
