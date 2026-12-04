@@ -89,7 +89,8 @@ KEEP_TAGS = ("playcount", "lastplayed", "gametime", "favorite", "hidden", "kidga
 STORES = {"STEAM": "Steam", "EPIC": "Epic Games Store", "EPIC_GAMES_STORE": "Epic Games Store", "UPLAY": "Ubisoft Connect",
           "UBISOFT": "Ubisoft Connect", "UBISOFT_CONNECT": "Ubisoft Connect", "EA_APP": "EA app", "ORIGIN": "EA app",
           "BATTLENET": "Battle.net", "BATTLE_NET": "Battle.net", "GOG": "GOG", "XBOX": "Xbox", "MICROSOFT": "Xbox",
-          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Free to play", "GFN": "GeForce NOW", "DIGITAL_EXTREMES": "Free to play",
+          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Free to play", "GFN": "GeForce NOW", "NV_BUNDLE": "GeForce NOW",
+          "UNKNOWN": "Publisher's launcher", "DIGITAL_EXTREMES": "Free to play",
           "WARGAMING": "Wargaming", "RIOT": "Riot", "ROCKSTAR": "Rockstar"}
 # when "all" lists a game sold on several stores, the one it starts from
 STORE_ORDER = ["STEAM", "EPIC", "EPIC_GAMES_STORE", "XBOX", "MICROSOFT", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP",
@@ -441,8 +442,104 @@ def public_list(locale):
     return out
 
 
+# ---------- what GeForce NOW's own pages showed (library-pages/) ----------
+_SEEN = None
+
+
+def seen_on_pages():
+    """{"items": [raw game items], "by_cms": {cmsId: (item, variant)}, "free": {cmsIds}}:
+    every game on the pages the app noted (GeForce NOW's home rows, game pages),
+    with its game ID, short name and pictures, and the free-to-play ones (the
+    "Free-to-Play" row, NVIDIA's FREE_TO_PLAY genre or free-to-play payment)."""
+    global _SEEN
+    if _SEEN is not None:
+        return _SEEN
+    items, by_id, by_cms, free = [], {}, {}, set()
+
+    def note_free(it):
+        for v in it.get("variants") or []:
+            if isinstance(v, dict) and str(v.get("id") or "").isdigit():
+                free.add(str(v["id"]))
+
+    def walk(o, free_row, depth=0):
+        if depth > 40:
+            return
+        if isinstance(o, dict):
+            row = free_row or bool(re.search(r"free[- ]?to[- ]?play", str(o.get("title") or ""), re.I) and "items" in o)
+            if isinstance(o.get("variants"), list) and o.get("title"):
+                key = str(o.get("id") or o["title"])
+                if key in by_id:   # the fuller copy wins (a game page has more than a row)
+                    if len(json.dumps(o)) > len(json.dumps(by_id[key])):
+                        items[items.index(by_id[key])] = o
+                        by_id[key] = o
+                else:
+                    by_id[key] = o
+                    items.append(o)
+                pay = json.dumps(o.get("computedValues") or {}) + json.dumps(o.get("variants"))
+                if free_row or is_free_text(text_of(o.get("genres"))) or "FreeToPlayPaymentModel" in pay:
+                    note_free(o)
+            for k, v in o.items():
+                if isinstance(v, (dict, list)):
+                    walk(v, row if k == "items" else free_row, depth + 1)
+        elif isinstance(o, list):
+            for x in o:
+                if isinstance(x, (dict, list)):
+                    walk(x, free_row, depth + 1)
+    if os.path.isdir(PAGES):
+        for n in sorted(os.listdir(PAGES)):
+            try:
+                with open(os.path.join(PAGES, n), encoding="utf-8", errors="ignore") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            for doc in json_docs(text):
+                walk(doc, False)
+    for it in items:
+        for v in it.get("variants") or []:
+            if isinstance(v, dict) and str(v.get("id") or "").isdigit():
+                by_cms[str(v["id"])] = (it, v)
+    _SEEN = {"items": items, "by_cms": by_cms, "free": free}
+    return _SEEN
+
+
 def catalog(c):
-    """The catalog, from the cache when it's recent enough ({"items": [...], "at": time})."""
+    """The catalog, from the cache when it's recent enough ({"items": [...], "at": time}),
+    plus the games GeForce NOW's own pages showed (seen_on_pages)."""
+    seen = seen_on_pages()
+    try:
+        items, source = _catalog(c)
+    except Exception as e:
+        if not seen["items"]:
+            raise
+        log(f"  NVIDIA's lists couldn't be read ({e}): using the {len(seen['items'])} games GeForce NOW's own pages showed")
+        items, source = [], "catalog"
+    if not seen["items"]:
+        return items, source
+    if source == "list":
+        # NVIDIA's plain list has no game IDs or pictures: those from the pages
+        have = set()
+        for g in items:
+            hit = seen["by_cms"].get(g["cms"])
+            if hit:
+                full = game_from_item(*hit)
+                for f in ("parent", "short", "desc", "controls", "store"):
+                    if full.get(f) and (not g.get(f) or f in ("parent", "short", "store")):
+                        g[f] = full[f]
+                g["images"] = dict(full["images"], **(g.get("images") or {}))
+            have.add(g["cms"])
+        for cms, hit in seen["by_cms"].items():
+            if cms not in have:
+                g = game_from_item(*hit)
+                if g["title"]:
+                    items.append(g)
+                    have.add(cms)
+        return items, source
+    ids = {str(i.get("id")) for i in items if isinstance(i, dict)}
+    return items + [i for i in seen["items"] if str(i.get("id")) not in ids], source
+
+
+def _catalog(c):
+    """NVIDIA's catalog, from the cache when it's recent enough ({"items": [...], "at": time})."""
     country = str(c.get("catalog_country") or "US")
     language = str(c.get("catalog_language") or "en_US")
     days = float(c.get("game_list_refresh_days", 3) or 3)
@@ -499,7 +596,10 @@ def all_games(c):
 # A store copy NVIDIA marks with no store (or GeForce NOW itself) needs no
 # store to link; its games still asking for a game account of their own
 # (a publisher's sign-in) are left out by name below.
-NO_ACCOUNT_STORES = {"NONE", "", "GFN", "NVIDIA", "GEFORCE_NOW", "GEFORCENOW", "NV", "NOT_APPLICABLE", "NA"}
+# NVIDIA's own: its instant-play demos (NV_BUNDLE) and anything it lists as
+# GeForce NOW's. (Games marked NONE or UNKNOWN still need the publisher's own
+# account, Genshin Impact or World of Warplanes say, so they're not in it.)
+NO_ACCOUNT_STORES = {"NV_BUNDLE", "GFN", "NVIDIA", "GEFORCE_NOW", "GEFORCENOW"}
 ACCOUNT_WORDS = re.compile(r"\b(account|sign[- ]?in|log[- ]?in|login|register)\b", re.I)
 
 
@@ -564,6 +664,7 @@ def free_games(c):
     """{cmsId: game}: every free-to-play game on GeForce NOW."""
     games = all_games(c)
     ids, titles = free_from_public_list(c)
+    ids = set(ids) | seen_on_pages()["free"]
     free = {k: g for k, g in games.items()
             if is_free_text(g.get("genre")) or k in ids or (g.get("title") and title_key(g["title"]) in titles)}
     for g in free.values():   # say so in the list's genre, first
@@ -583,6 +684,7 @@ def nvidia_free_games(c):
     needs none of them (a game only on those stores is left out)."""
     items, source = catalog(c)
     ids, titles = free_from_public_list(c)
+    ids = set(ids) | seen_on_pages()["free"]
     is_free = lambda cms, title, genre: is_free_text(genre) or cms in ids or (title and title_key(title) in titles)
     free, left_out = {}, 0
     for it in items:
@@ -771,6 +873,28 @@ def steam_controls(games):
             feats.append("mkb")   # a PC game Steam knows: keyboard and mouse
         g["controls"] = feats
         g["pad_support"] = hit.get("pad") if hit else ""
+
+
+def from_pages(games):
+    """What GeForce NOW's own pages say about each game: its game ID and short
+    name (needed to start it), pictures, description and controls."""
+    by_cms = seen_on_pages()["by_cms"]
+    for k, g in games.items():
+        hit = by_cms.get(k)
+        if not hit:
+            continue
+        full = game_from_item(*hit)
+        for f in ("parent", "short"):
+            if full.get(f):
+                g[f] = full[f]
+        for f in ("desc", "genre", "publisher", "developer", "steam"):
+            if not g.get(f) and full.get(f):
+                g[f] = full[f]
+        if full.get("controls"):
+            g["controls"] = full["controls"]
+        g.setdefault("images", {})
+        for kind, url in full["images"].items():
+            g["images"].setdefault(kind, url)
 
 
 def enrich(games, c):
@@ -1178,6 +1302,7 @@ def list_games(games, boxes, state):
         ctl = {"full": "Full controller support.", "partial": "Partial controller support (some parts need a keyboard and mouse).",
                "none": "Keyboard and mouse (no controller support on Steam)."}.get(g.get("pad_support", ""), "")
         sub(e, "desc", desc + ("\n\nPlays on GeForce NOW with no other account." if store == "GeForce NOW" else
+                              "\n\nPlays through the publisher's own launcher." if store == "Publisher's launcher" else
                               f"\n\nPlays from your {store} library." if store and store != "Free to play" else "")
             + (f"\n{ctl}" if ctl else ""))
         pics = {}
@@ -1360,6 +1485,7 @@ def main():
         log("No picked games yet: in GeForce NOW, press LB + RB + LT + RT (or F8) on a game to add it.")
     log(f"{len(games)} games ({mode}).")
     if games:
+        from_pages(games)
         add_launchbox(games, c)
         share_between_stores(games)
         try:

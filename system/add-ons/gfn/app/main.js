@@ -303,9 +303,36 @@ ipcMain.on('gfn-retry', () => { if (win) { way = -1; win.loadURL(startUrl()).cat
 
 const argOf = name => ((process.argv.find(a => a.startsWith(`--${name}=`)) || '').split('=')[1] || '').replace(/[^A-Za-z0-9._-]/g, '');
 const GAME_ARG = argOf('gfn-game');
-const GAME_SHORT = argOf('gfn-short');
-const GAME_PARENT = argOf('gfn-parent');
+let GAME_SHORT = argOf('gfn-short');
+let GAME_PARENT = argOf('gfn-parent');
 const FOR_GAME = /^\d+$/.test(GAME_ARG);
+// the game's own ID and short name, which GeForce NOW's launch link needs
+// ("invalidParams" without them): from the pages of games the app noted, when
+// the game list's file didn't have them
+if (FOR_GAME && (!GAME_SHORT || !GAME_PARENT)) {
+  try {
+    for (const n of fs.readdirSync(PAGES)) {
+      const text = fs.readFileSync(path.join(PAGES, n), 'utf8');
+      if (!text.includes(`"${GAME_ARG}"`)) continue;
+      const find = o => {
+        if (!o || typeof o !== 'object') return null;
+        if (Array.isArray(o)) { for (const x of o) { const r = find(x); if (r) return r; } return null; }
+        if (Array.isArray(o.variants) && o.title) {
+          const v = o.variants.find(x => x && String(x.id) === GAME_ARG);
+          if (v) return { parent: String(o.id || ''), short: String(v.shortName || '') };
+        }
+        for (const k in o) { const r = find(o[k]); if (r) return r; }
+        return null;
+      };
+      const hit = find(JSON.parse(text));
+      if (hit) {
+        if (!GAME_PARENT && /^[\w-]+$/.test(hit.parent)) GAME_PARENT = hit.parent;
+        if (!GAME_SHORT && /^[\w.-]+$/.test(hit.short)) GAME_SHORT = hit.short;
+        if (GAME_PARENT) break;
+      }
+    }
+  } catch (e) { /* none noted yet */ }
+}
 
 // ---------- a game from EmulationStation's list ----------
 // GeForce NOW opens on its home page; once it's ready, it's asked to start
@@ -318,7 +345,7 @@ const FOR_GAME = /^\d+$/.test(GAME_ARG);
 const base = () => HOMEPAGE.replace(/#.*$/, '');
 const q = v => encodeURIComponent(v || '');
 const LAUNCH_WAYS = FOR_GAME ? [
-  { name: "NVIDIA's launch link", hash: `#?cmsId=${GAME_ARG}&launchSource=External&shortName=${q(GAME_SHORT)}&parentGameId=${q(GAME_PARENT)}` },
+  { name: "NVIDIA's launch link", hash: `#?cmsId=${GAME_ARG}&launchSource=External` + (GAME_SHORT ? `&shortName=${q(GAME_SHORT)}` : '') + (GAME_PARENT ? `&parentGameId=${q(GAME_PARENT)}` : '') },
   { name: 'the stream page', hash: `#/streamer?launchSource=GeForceNOW&cmsId=${GAME_ARG}` },
 ] : [];
 let streamStarted = false, way = -1, wayAt = 0, wayTimer = null, gameGaveUp = false, closeAfterError = false;
@@ -382,7 +409,7 @@ app.whenReady().then(() => {
   guard(win.webContents, false);
   win.on('closed', () => quit('window closed'));
   const url = startUrl();
-  log(FOR_GAME ? `opening GeForce NOW for game ${GAME_ARG}${GAME_SHORT ? ` (${GAME_SHORT})` : ''}` : `opening ${where(url)}`);
+  log(FOR_GAME ? `opening GeForce NOW for game ${GAME_ARG} (short name: ${GAME_SHORT || 'none'}, game ID: ${GAME_PARENT || 'none'})` : `opening ${where(url)}`);
   win.loadURL(url).catch(() => {});
   // the graphics settled: a crash count left from before is cleared
   setTimeout(() => { if (gpu.crashes) { try { writeJson(GPU_STATE, { crashes: 0 }); } catch (e) { /* ignore */ } } }, 60000);

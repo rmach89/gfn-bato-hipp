@@ -2,6 +2,12 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.19
+
+- **Games from the list start again (Enlisted, Legends of Runeterra, Caliber and others).** Their game list files were missing the game's short name and ID, so GeForce NOW answered "invalidParams" and showed "There was a problem starting your game". The game list now takes them from GeForce NOW's own pages that the app notes while you browse, and the app looks them up itself when a file still lacks them. After updating, run **Update the game list now** once so the files are rewritten.
+- **Game lists work even when NVIDIA's catalog can't be read:** the free-to-play and NVIDIA-only lists, covers and controller badges are filled from the pages the app noted.
+- **NVIDIA only** now means the games GeForce NOW plays itself with no other account (NVIDIA's instant-play demos and bundles).
+
 ## 2.0.18
 
 - **Close means back to the list:** when GeForce NOW says "There was a problem starting your game" for a game from the list, Close (A, B or Enter) takes you straight back to EmulationStation. No more retry loop.

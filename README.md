@@ -40,7 +40,7 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
   - **Games I pick**: only the games you add with LB + RB + LT + RT.
   - **Free-to-play games**: every game NVIDIA marks Free To Play.
   - **Your library plus the free-to-play games**.
-  - **NVIDIA only**: the games GeForce NOW plays on its own, with no store to link (Steam, Epic, Ubisoft...) and no game account. Also as **Library + NVIDIA only**.
+  - **NVIDIA only**: the games GeForce NOW plays on its own, with no store to link (Steam, Epic, Ubisoft...) and no game account, which today means mostly NVIDIA's instant-play demos. Also as **Library + NVIDIA only**.
   - **NVIDIA only free-to-play**: the free-to-play games that don't play through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net. Also as **Library + NVIDIA only free-to-play**.
   - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
   - **Off**: just GeForce NOW itself.

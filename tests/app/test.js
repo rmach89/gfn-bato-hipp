@@ -4,6 +4,8 @@
 const { _electron: electron } = require(process.env.PLAYWRIGHT || 'playwright');
 const fs = require('fs');
 const H = '/tmp/gfnhome';
+fs.mkdirSync(H, { recursive: true });
+fs.writeFileSync(H + '/config.json', JSON.stringify({ stream_resolution: '1440p', stream_fps: '120' }));
 (async () => {
   const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
   const app = await electron.launch({
