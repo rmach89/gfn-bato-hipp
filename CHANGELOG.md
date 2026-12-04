@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.1
+
+- **Popups answer with A:** a popup's main button (GeForce NOW's "Agree & Continue", Accept, Continue, OK) is highlighted as soon as the popup appears, and the highlight stays inside the popup until it closes.
+
 ## 2.0.0
 
 GeForce NOW now runs in an app of its own instead of NVIDIA's Flatpak app, like Xbox Cloud Gaming and Amazon Luna: NVIDIA's GeForce NOW web player in a fullscreen window, made for a controller.

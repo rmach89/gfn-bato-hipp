@@ -18,6 +18,11 @@ const H = '/tmp/gfnhome';
   const focused = () => page.evaluate(() => { const e = document.querySelector('[data-gfn-focus]'); return e ? (e.innerText || e.id || e.tagName).trim() : null; });
   if (process.env.GAME) { ok(/streamer\?.*cmsId=100003/.test(page.url()), 'starts straight in the game: ' + page.url()); await app.close(); return; }
   ok(await page.evaluate(() => navigator.userAgent.includes(' Edg/')), 'introduced as Edge');
+  ok(await focused() === 'AGREE & CONTINUE', 'the consent popup\'s Agree & Continue is highlighted by itself: ' + await focused());
+  await pad(15); await pad(14); await pad(13);
+  ok(await focused() !== null && await page.evaluate(() => !!document.querySelector('#consent [data-gfn-focus]')), 'the highlight stays in the popup');
+  await pad(0);
+  ok((await page.evaluate(() => window.clicks)).includes('agree'), 'A agrees');
   await pad(13);
   ok(await focused() === 'Home', 'first press highlights the first thing: ' + await focused());
   await pad(13); ok(await focused() === 'Cyberpunk 2077', 'down: first game tile: ' + await focused());

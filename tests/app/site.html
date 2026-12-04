@@ -10,6 +10,7 @@ body{background:#111;color:#eee;font:16px sans-serif;margin:0}
 <div id="nav"><span id="n-home">Home</span><span id="n-lib">Library</span><span id="n-search" aria-label="Search">🔍</span></div>
 <input id="q" type="search" placeholder="Search games" style="display:none">
 <div id="rows"></div>
+<div id="consent" class="evidon-consent-dialog" style="position:fixed;left:25%;top:20%;width:50%;height:50%;background:#222;z-index:9"><p>NVIDIA GeForce NOW: To use GeForce NOW, you need to agree to the Terms of Use. <a href="#privacy">Privacy Policy</a> <a href="#cookies">Cookie Policy</a></p><button id="agree" onclick="document.getElementById('consent').remove();clicks.push('agree')">AGREE &amp; CONTINUE</button></div>
 <div id="dlg" role="dialog"><h1 id="dlg-title"></h1><button id="play">Play</button><button id="close">Close</button></div>
 <script>
 window.clicks=[]; window.pageSawPads=[];

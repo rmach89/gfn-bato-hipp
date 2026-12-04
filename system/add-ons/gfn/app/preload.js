@@ -130,10 +130,46 @@ function visible(el) {
   return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05;
 }
 // what's on top: a popup (dialog) has the selection to itself
+const DIALOGS = '[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open],.cdk-overlay-pane,.mat-dialog-container,.mat-mdc-dialog-container,' +
+  '[class*=dialog i],[class*=modal i],[class*=consent i],[class*=popup i]';
 function scope() {
-  const dialogs = Array.from(document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open],.cdk-overlay-pane,.mat-dialog-container,.mat-mdc-dialog-container'))
-    .filter(visible);
-  return dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+  const big = innerWidth * innerHeight;
+  const dialogs = Array.from(document.querySelectorAll(DIALOGS)).filter(el => {
+    if (el.closest('[data-gfn]') || !visible(el)) return false;
+    const r = el.getBoundingClientRect();
+    const a = r.width * r.height;
+    // a box over the page (not the page itself, not a tiny bit of it) with something to press
+    return a > big * 0.04 && a < big * 0.97 && !!el.querySelector(SELECTABLE);
+  });
+  // the outermost of nested ones; the last (topmost) of those
+  const outer = dialogs.filter(el => !dialogs.some(o => o !== el && o.contains(el)));
+  return outer.length ? outer[outer.length - 1] : document.body;
+}
+
+// ---------- a popup's main button gets the highlight by itself ----------
+// (GeForce NOW's "Agree & Continue", Accept, Continue, OK...), so A answers it
+const PRIMARY = [/agree\s*(&|and)?\s*continue/i, /^\s*(i\s*)?(agree|accept)( all)?\s*$/i, /^\s*(continue|got it|ok|okay|confirm|yes)\s*$/i];
+const autoDone = new WeakSet();
+function primaryButton() {
+  const sc = scope();
+  const btns = Array.from(sc.querySelectorAll('button,a[href],[role=button],input[type=submit],input[type=button]'))
+    .filter(el => !el.closest('[data-gfn]') && visible(el));
+  const text = el => (el.innerText || el.value || el.getAttribute('aria-label') || '').trim();
+  for (const re of PRIMARY) {
+    const b = btns.find(el => re.test(text(el)));
+    if (b) return b;
+  }
+  return null;
+}
+function autoHighlight() {
+  if (inGame || !CFG.nav || osk.isOpen || ON_OFFLINE) return;
+  const b = primaryButton();
+  if (!b || autoDone.has(b)) return;
+  autoDone.add(b);
+  cache = null;
+  mark(b);
+  showBar(pageHint());
+  log(`popup: highlighted "${(b.innerText || b.value || '').trim().slice(0, 40)}"`);
 }
 let cache = null, cacheAt = 0;
 function selectables() {
@@ -489,6 +525,7 @@ function start() {
   addStyle();
   if (CFG.nav && !ON_OFFLINE) showBar(pageHint());
   requestAnimationFrame(poll);
+  setInterval(autoHighlight, 400);
   if (!ON_GFN && CFG.nav && !ON_OFFLINE) {
     // a sign-in page: its first box gets the keyboard (also when it's built after loading)
     let tries = 0;

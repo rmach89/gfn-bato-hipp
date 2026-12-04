@@ -33,7 +33,7 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
 
 ## Features
 
-- **The whole app with a controller.** In GeForce NOW's menus a green highlight follows the D-pad (or left stick): **A** selects, **B** goes back (or closes a popup), **Y** searches, **LB / RB** scroll a screen. Text boxes (sign-in, search) open an **on-screen keyboard**: A types, X deletes, Y capitals, LB/RB symbols, Menu is Done. In a game, the controller goes straight to the game. A keyboard and mouse work as usual. (Settings can turn the highlight off and leave the controller to GeForce NOW's own handling.)
+- **The whole app with a controller.** A popup's main button (like "Agree & Continue") is highlighted as soon as it appears, so A answers it. In GeForce NOW's menus a green highlight follows the D-pad (or left stick): **A** selects, **B** goes back (or closes a popup), **Y** searches, **LB / RB** scroll a screen. Text boxes (sign-in, search) open an **on-screen keyboard**: A types, X deletes, Y capitals, LB/RB symbols, Menu is Done. In a game, the controller goes straight to the game. A keyboard and mouse work as usual. (Settings can turn the highlight off and leave the controller to GeForce NOW's own handling.)
 - **Add any game to the list: LB + RB + LT + RT** (or **F8**) on a highlighted game, or on a game's page, adds it to EmulationStation's list. Do it again to take it off. A message confirms it.
 - **Your games in EmulationStation's list** (Settings → Game list):
   - **Your GeForce NOW library** (the default): the app notes your Library's games as you browse GeForce NOW, so open your Library once. Plus the games you pick.
