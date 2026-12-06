@@ -10,9 +10,6 @@ into that game in NVIDIA's GeForce NOW app.
   Sync-GameList.py free      every free-to-play game on GeForce NOW (no store
                              account with the game needed)
   Sync-GameList.py library_free  your library plus every free-to-play game
-  Sync-GameList.py nvidia_free  the free-to-play games that don't play through
-                             Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net
-  Sync-GameList.py library_nvidia_free  your library plus those
   Sync-GameList.py off       back to the single "GeForce NOW" entry
 The games you pick are in every list but "off".
   Sync-GameList.py          whatever config.json's "game_list" says
@@ -71,9 +68,9 @@ STEAM_ART = os.environ.get("GFN_STEAM_ART_URLS",
 # the pages of games the app noted (app/main.js), and the games you picked
 PAGES = os.environ.get("GFN_LIBRARY_PAGES", os.path.join(FILES, "library-pages"))
 PICKED = os.path.join(FILES, "picked-games.json")
-MODES = ("library", "picked", "all", "free", "library_free", "nvidia_free", "library_nvidia_free", "off")
-# lists that were dropped: what they became
-OLD_MODES = {"nvidia": "nvidia_free", "library_nvidia": "library_nvidia_free"}
+MODES = ("library", "picked", "all", "free", "library_free", "off")
+# lists that were dropped: what they became (their games are all free-to-play)
+OLD_MODES = {"nvidia": "free", "library_nvidia": "library_free", "nvidia_free": "free", "library_nvidia_free": "library_free"}
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
 # the add-on's Settings, second in the list ("settings_in_list" in config.json).
@@ -590,16 +587,6 @@ def all_games(c):
     return out
 
 
-# ---------- no other account: games GeForce NOW plays on its own ----------
-# A store copy NVIDIA marks with no store (or GeForce NOW itself) needs no
-# store to link; its games still asking for a game account of their own
-# (a publisher's sign-in) are left out by name below.
-# NVIDIA's own: its instant-play demos (NV_BUNDLE) and anything it lists as
-# GeForce NOW's. (Games marked NONE or UNKNOWN still need the publisher's own
-# account, Genshin Impact or World of Warplanes say, so they're not in it.)
-NO_ACCOUNT_STORES = {"NV_BUNDLE", "GFN", "NVIDIA", "GEFORCE_NOW", "GEFORCENOW"}
-
-
 # ---------- free-to-play: NVIDIA's "Free To Play" genre ----------
 def is_free_text(text):
     return any(re.sub(r"[^a-z]", "", part.lower()) == "freetoplay" for part in re.split(r"[,;/|]", str(text or "")))
@@ -652,58 +639,6 @@ def fix_stores(games):
         need = WRONG_STORE.get(title_key(g.get("title")))
         if need:
             g["store"] = need
-
-
-# the big stores a game can need an account with: left out of "NVIDIA only free-to-play"
-THIRD_PARTY_STORES = {"STEAM", "EPIC", "EPIC_GAMES_STORE", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP", "ORIGIN", "EA",
-                      "XBOX", "MICROSOFT", "MICROSOFT_STORE", "GOG", "BATTLENET", "BATTLE_NET"}
-
-
-def nvidia_free_games(c):
-    """{cmsId: game}: the free-to-play games that don't need Steam, Epic,
-    Ubisoft, EA, Xbox, GOG or Battle.net, each from its store copy that
-    needs none of them (a game only on those stores is left out)."""
-    items, source = catalog(c)
-    ids, titles = free_from_public_list(c)
-    ids = set(ids) | seen_on_pages()["free"]
-    is_free = lambda cms, title, genre: is_free_text(genre) or cms in ids or (title and title_key(title) in titles)
-    free, left_out = {}, 0
-    for it in items:
-        if source == "list":
-            if not is_free(it["cms"], it.get("title"), it.get("genre")):
-                continue
-            # NVIDIA's plain list leaves the store out for some games (Caliber,
-            # a Steam game): with no store named, it can't be shown to need no
-            # big store, so it's left out (the pages GeForce NOW showed fill
-            # in the store for the games seen there)
-            if str(it.get("store") or "").upper() in THIRD_PARTY_STORES | {""}:
-                left_out += 1
-                continue
-            free[it["cms"]] = dict(it)
-            continue
-        if str(it.get("type") or "GAME").upper() not in ("GAME", ""):
-            continue
-        vs = [v for v in (it.get("variants") or []) if isinstance(v, dict) and str(v.get("id") or "").isdigit()]
-        if not vs or not any(is_free(str(v["id"]), it.get("title"), text_of(it.get("genres"))) for v in vs):
-            continue
-        own = [v for v in vs if str(v.get("appStore") or "").upper() not in THIRD_PARTY_STORES | {""}]
-        if not own:
-            left_out += 1
-            continue
-        g = game_from_item(it, own[0])
-        if g["title"]:
-            free[g["cms"]] = g
-    wrong = [k for k, g in free.items() if title_key(g.get("title")) in WRONG_STORE]
-    for k in wrong:
-        del free[k]
-    left_out += len(wrong)
-    for g in free.values():
-        if not is_free_text(g.get("genre")):
-            g["genre"] = "Free To Play" + (", " + g["genre"] if g.get("genre") else "")
-        if str(g.get("store") or "").upper() in NO_ACCOUNT_STORES:
-            g["store"] = "GFN"
-    log(f"  NVIDIA only free-to-play: {len(free)} games ({left_out} left out: they play through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net, or NVIDIA doesn't say which store)")
-    return free
 
 
 def add_launchbox(games, c):
@@ -1388,7 +1323,7 @@ def main():
     c = cfg()
     mode = next((a for a in args if a in MODES or a in OLD_MODES), None) or str(c.get("game_list", "library"))
     if mode in OLD_MODES:
-        log(f"The \"{mode}\" list is gone (it only held NVIDIA's demos): using \"{OLD_MODES[mode]}\" instead.")
+        log(f"The \"{mode}\" list is gone: using \"{OLD_MODES[mode]}\" instead.")
         mode = OLD_MODES[mode]
     if mode not in MODES:
         mode = "library"
@@ -1406,7 +1341,7 @@ def main():
         # your library: each time the app closes (it's read from the app's own
         # pages, so it's quick); every game: every few days
         picks = os.path.getmtime(PICKED) if os.path.exists(PICKED) else 0
-        due = state.get("mode") != mode or mode in ("library", "library_free", "library_nvidia_free", "picked") or picks > state.get("synced", 0) \
+        due = state.get("mode") != mode or mode in ("library", "library_free", "picked") or picks > state.get("synced", 0) \
             or time.time() - state.get("synced", 0) > days * 86400
         if not due:
             return 0
@@ -1416,7 +1351,7 @@ def main():
         return 0
 
     want3d = c.get("game_list_3d", True) is not False
-    if mode in ("library", "library_free", "library_nvidia_free"):
+    if mode in ("library", "library_free"):
         games, read, found = library_games()
         if not found:
             log("Your GeForce NOW library: the app hasn't noted any pages of games yet. Open GeForce NOW, sign in and "
@@ -1427,11 +1362,6 @@ def main():
         else:
             log(f"Your GeForce NOW library: {len(games)} games (from {read} pages).")
         enrich(games, c)
-        if mode == "library_nvidia_free":
-            own = nvidia_free_games(c)
-            log(f"{len(games)} in your library, plus {len([k for k in own if k not in games])} NVIDIA only free-to-play games.")
-            for k, g in own.items():
-                games.setdefault(k, g)
         if mode == "library_free":
             free = free_games(c)
             log(f"{len(games)} in your library, plus {len([k for k in free if k not in games])} free-to-play games.")
@@ -1442,9 +1372,6 @@ def main():
             return 0
     elif mode == "picked":
         games = {}
-    elif mode == "nvidia_free":
-        log("Reading NVIDIA's game catalog for the NVIDIA only free-to-play games...")
-        games = nvidia_free_games(c)
     elif mode == "free":
         log("Reading NVIDIA's game catalog for the free-to-play games...")
         games = free_games(c)

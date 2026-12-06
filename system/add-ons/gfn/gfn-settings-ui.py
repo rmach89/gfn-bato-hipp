@@ -66,8 +66,6 @@ LIST_CHOICES = [
     ("picked", "Games I pick", "Only the games you add in GeForce NOW with LB + RB + LT + RT (or F8)."),
     ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
-    ("nvidia_free", "NVIDIA only free-to-play", "Free-to-play games that don't need Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net."),
-    ("library_nvidia_free", "Library + NVIDIA only free-to-play", "Your library, plus the NVIDIA only free-to-play games."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
     ("off", "Off", "Just GeForce NOW itself in the list."),
 ]
@@ -80,7 +78,7 @@ FPS_CHOICES = ["auto", "30", "60", "120"]
 FPS_NAMES = {"auto": "Auto", "30": "30", "60": "60", "120": "120"}
 
 
-OLD_LISTS = {"nvidia": "nvidia_free", "library_nvidia": "library_nvidia_free"}   # dropped lists: what they became
+OLD_LISTS = {"nvidia": "free", "library_nvidia": "library_free", "nvidia_free": "free", "library_nvidia_free": "library_free"}   # dropped lists: what they became
 
 
 def list_label(v):

@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.23
+
+- **No more "NVIDIA only" lists at all.** NVIDIA only free-to-play and Library + NVIDIA only free-to-play are gone too. Their games (Enlisted, War Thunder, Genshin Impact...) are all in **Free-to-play games**, which is where you're moved if you had one of them chosen (or **Library + free-to-play**). The game lists are now: Your library, Games I pick, Free-to-play, Library + free-to-play, Every GeForce NOW game, and Off.
+
 ## 2.0.22
 
 - **The NVIDIA only lists are gone.** They held only NVIDIA's instant-play demos, which stop partway and send you to buy the game. If you had **NVIDIA only** or **Library + NVIDIA only** chosen, you now get **NVIDIA only free-to-play** or **Library + NVIDIA only free-to-play**.
