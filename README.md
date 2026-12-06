@@ -90,6 +90,16 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 
 ![On HippOS: the logo in the theme's own colour (mock-up)](docs/images/5-hippos-teal.jpg)
 
+## With Batocera Unofficial Add-ons (BUA)
+
+GeForce NOW installs and runs alongside [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons), and the two don't step on each other:
+
+- **Own names everywhere:** the add-on's folder (`add-ons/gfn`), service (`gfn`), EmulationStation system (`gfn`) and F1 shortcuts (`gfn-*`) don't clash with any BUA app, and nothing goes in Ports, BUA's Ports list or `/userdata/system/add-ons/.dep`.
+- **BUA's libraries stay out of the app:** the engine needs one printing library Batocera doesn't have. If BUA has a copy for your machine, the app borrows only that file. Otherwise it uses its own do-nothing stand-in. BUA's other shared libraries (its own Wayland, GTK and video-decoding files) are never loaded in front of Batocera's, so they can't break the picture or hardware decoding.
+- **BUA Doctor leaves it alone:** the add-on's service, F1 shortcuts and system file all point at files that exist, so BUA Doctor's clean-ups don't flag them. If the add-on's folder is ever deleted by hand, BUA Doctor's "removed add-on" fixes tidy up what's left.
+- **Batocera 44 (Wayland):** the app opens full screen by itself, so it needs no BUA window rule.
+- **Amazon Luna and Greenlight from BUA** are separate apps (Chrome and an AppImage). They don't share an engine with GeForce NOW, and they don't interfere with it.
+
 ## Install
 
 Open a terminal (F1 → Applications → xterm, or SSH) and run:

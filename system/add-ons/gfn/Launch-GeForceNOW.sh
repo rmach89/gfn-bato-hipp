@@ -106,15 +106,23 @@ if [ "$OS" = hippos ] && command -v hippos-hotkeys >/dev/null 2>&1; then
     hippos-hotkeys --new-context gfn '{}' >/dev/null 2>&1 && echo "HippOS: its controller hotkeys are off while the app is open"
 fi
 
-# the engine wants the printing library, which Batocera doesn't have:
-# BUA's libraries, else the do-nothing stand-in (the same as Xbox Cloud
-# Gaming's and Luna's), only if the system doesn't have the real one
-case "$(uname -m)" in aarch64|arm64) LIBARCH=arm64 ;; *) LIBARCH=x64 ;; esac
-if [ -d /userdata/system/add-ons/.dep ]; then
-    export LD_LIBRARY_PATH="/userdata/system/add-ons/.dep${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-elif ldd "$BIN" 2>/dev/null | grep -q 'libcups.so.2 => not found'; then
-    export LD_LIBRARY_PATH="$FILES/lib/$LIBARCH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    echo "using the stand-in printing library"
+# the engine wants the printing library, which Batocera doesn't have. Only
+# that one library is added, and only when the system lacks it: Batocera
+# Unofficial Add-ons' (BUA) copy for this machine when it has one, else the
+# do-nothing stand-in (the same as Xbox Cloud Gaming's and Luna's). BUA's
+# other libraries (its own Wayland, GTK, video decoding...) are never put in
+# front of Batocera's.
+case "$(uname -m)" in aarch64|arm64) LIBARCH=arm64; BUA_DEP=/userdata/system/add-ons/.dep/arm64 ;;
+                      *) LIBARCH=x64; BUA_DEP=/userdata/system/add-ons/.dep ;; esac
+if ldd "$BIN" 2>/dev/null | grep -q 'libcups.so.2 => not found'; then
+    CUPS_DIR="$FILES/lib/$LIBARCH"
+    if [ -f "$BUA_DEP/libcups.so.2" ]; then
+        mkdir -p "$FILES/lib/bua-$LIBARCH" && ln -sfn "$BUA_DEP/libcups.so.2" "$FILES/lib/bua-$LIBARCH/libcups.so.2" \
+            && LD_LIBRARY_PATH="$FILES/lib/bua-$LIBARCH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$BIN" 2>/dev/null | grep -q 'libcups.so.2 => /' \
+            && CUPS_DIR="$FILES/lib/bua-$LIBARCH"
+    fi
+    export LD_LIBRARY_PATH="$CUPS_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    if [ "$CUPS_DIR" = "$FILES/lib/$LIBARCH" ]; then echo "using the stand-in printing library"; else echo "using BUA's printing library"; fi
 fi
 
 # the screen: Wayland when the system runs it (Batocera's Wayland builds),
