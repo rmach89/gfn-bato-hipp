@@ -90,7 +90,7 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 
 ## With Batocera Unofficial Add-ons (BUA)
 
-GeForce NOW installs and runs alongside [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons), and the two don't step on each other:
+GeForce NOW isn't in BUA's app menu yet: install it with the command under [Install](#install). It runs alongside [BUA](https://github.com/batocera-unofficial-addons/batocera-unofficial-addons), and the two don't step on each other:
 
 - **Own names everywhere:** the add-on's folder (`add-ons/gfn`), service (`gfn`), EmulationStation system (`gfn`) and F1 shortcuts (`gfn-*`) don't clash with any BUA app, and nothing goes in Ports, BUA's Ports list or `/userdata/system/add-ons/.dep`.
 - **BUA's libraries stay out of the app:** the engine needs one printing library Batocera doesn't have. If BUA has a copy for your machine, the app borrows only that file. Otherwise it uses its own do-nothing stand-in. BUA's other shared libraries (its own Wayland, GTK and video-decoding files) are never loaded in front of Batocera's, so they can't break the picture or hardware decoding.
@@ -99,6 +99,8 @@ GeForce NOW installs and runs alongside [BUA](https://github.com/batocera-unoffi
 - **Amazon Luna and Greenlight from BUA** are separate apps (Chrome and an AppImage). They don't share an engine with GeForce NOW, and they don't interfere with it.
 
 ## Install
+
+> **Not in BUA or HippOS's Content Downloader yet.** For now, the command below is the only way to install GeForce NOW.
 
 Open a terminal (F1 → Applications → xterm, or SSH) and run:
 
