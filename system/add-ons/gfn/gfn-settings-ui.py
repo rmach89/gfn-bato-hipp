@@ -807,7 +807,8 @@ def shots(outdir, size=(1920, 1080)):
     os.makedirs(outdir, exist_ok=True)
     a = App(size)
     time.sleep(0.5)   # let the app check finish first, so the line below stays
-    a.app_status = "GeForce NOW add-on 2.0.0 · Electron v39.2.4"
+    a.app_status = f"GeForce NOW add-on {cfg().get('version', '')} · Electron v39.2.4"
+    a.update_status = "Up to date"
     a.draw().save(os.path.join(outdir, "1-main.png"))
     a.press("down"); a.press("down"); a.press("down")
     a.draw().save(os.path.join(outdir, "2-main-moved.png"))
