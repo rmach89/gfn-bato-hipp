@@ -1,7 +1,7 @@
 {
   "name": "gfn-app",
   "productName": "GeForce NOW",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "description": "A fullscreen, controller-friendly GeForce NOW player for Batocera and HippOS (NVIDIA's web player in its own window)",
   "main": "main.js",
   "private": true,

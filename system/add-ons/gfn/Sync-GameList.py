@@ -89,9 +89,9 @@ KEEP_TAGS = ("playcount", "lastplayed", "gametime", "favorite", "hidden", "kidga
 STORES = {"STEAM": "Steam", "EPIC": "Epic Games Store", "EPIC_GAMES_STORE": "Epic Games Store", "UPLAY": "Ubisoft Connect",
           "UBISOFT": "Ubisoft Connect", "UBISOFT_CONNECT": "Ubisoft Connect", "EA_APP": "EA app", "ORIGIN": "EA app",
           "BATTLENET": "Battle.net", "BATTLE_NET": "Battle.net", "GOG": "GOG", "XBOX": "Xbox", "MICROSOFT": "Xbox",
-          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Free to play", "GFN": "GeForce NOW", "NV_BUNDLE": "GeForce NOW",
+          "MICROSOFT_STORE": "Xbox", "GAIJIN": "Gaijin.net", "NONE": "Publisher's launcher", "GFN": "GeForce NOW", "NV_BUNDLE": "GeForce NOW",
           "UNKNOWN": "Publisher's launcher", "DIGITAL_EXTREMES": "Free to play",
-          "WARGAMING": "Wargaming", "RIOT": "Riot", "ROCKSTAR": "Rockstar"}
+          "WARGAMING": "Wargaming", "RIOT": "Riot", "ROCKSTAR": "Rockstar", "STEAM_OR_EPIC": "Steam or Epic"}
 # when "all" lists a game sold on several stores, the one it starts from
 STORE_ORDER = ["STEAM", "EPIC", "EPIC_GAMES_STORE", "XBOX", "MICROSOFT", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP",
                "BATTLENET", "BATTLE_NET", "GOG"]
@@ -673,6 +673,22 @@ def free_games(c):
     return free
 
 
+# games NVIDIA marks as needing no big store that still sign in through one
+# (found by playing them): {title_key: the store they need}
+WRONG_STORE = {
+    "eveonline": "STEAM_OR_EPIC",    # EVE Online: its launcher signs in with Steam or Epic
+    "caliber": "STEAM",              # Caliber: NVIDIA's list names no store; it's a Steam game
+}
+
+
+def fix_stores(games):
+    """The games NVIDIA labels wrong (WRONG_STORE) get the store they really need."""
+    for g in games.values():
+        need = WRONG_STORE.get(title_key(g.get("title")))
+        if need:
+            g["store"] = need
+
+
 # the big stores a game can need an account with: left out of "NVIDIA only free-to-play"
 THIRD_PARTY_STORES = {"STEAM", "EPIC", "EPIC_GAMES_STORE", "UPLAY", "UBISOFT", "UBISOFT_CONNECT", "EA_APP", "ORIGIN", "EA",
                       "XBOX", "MICROSOFT", "MICROSOFT_STORE", "GOG", "BATTLENET", "BATTLE_NET"}
@@ -691,7 +707,11 @@ def nvidia_free_games(c):
         if source == "list":
             if not is_free(it["cms"], it.get("title"), it.get("genre")):
                 continue
-            if str(it.get("store") or "").upper() in THIRD_PARTY_STORES:
+            # NVIDIA's plain list leaves the store out for some games (Caliber,
+            # a Steam game): with no store named, it can't be shown to need no
+            # big store, so it's left out (the pages GeForce NOW showed fill
+            # in the store for the games seen there)
+            if str(it.get("store") or "").upper() in THIRD_PARTY_STORES | {""}:
                 left_out += 1
                 continue
             free[it["cms"]] = dict(it)
@@ -701,19 +721,23 @@ def nvidia_free_games(c):
         vs = [v for v in (it.get("variants") or []) if isinstance(v, dict) and str(v.get("id") or "").isdigit()]
         if not vs or not any(is_free(str(v["id"]), it.get("title"), text_of(it.get("genres"))) for v in vs):
             continue
-        own = [v for v in vs if str(v.get("appStore") or "").upper() not in THIRD_PARTY_STORES]
+        own = [v for v in vs if str(v.get("appStore") or "").upper() not in THIRD_PARTY_STORES | {""}]
         if not own:
             left_out += 1
             continue
         g = game_from_item(it, own[0])
         if g["title"]:
             free[g["cms"]] = g
+    wrong = [k for k, g in free.items() if title_key(g.get("title")) in WRONG_STORE]
+    for k in wrong:
+        del free[k]
+    left_out += len(wrong)
     for g in free.values():
         if not is_free_text(g.get("genre")):
             g["genre"] = "Free To Play" + (", " + g["genre"] if g.get("genre") else "")
         if str(g.get("store") or "").upper() in NO_ACCOUNT_STORES:
             g["store"] = "GFN"
-    log(f"  NVIDIA only free-to-play: {len(free)} games ({left_out} left out: they play through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net)")
+    log(f"  NVIDIA only free-to-play: {len(free)} games ({left_out} left out: they play through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net, or NVIDIA doesn't say which store)")
     return free
 
 
@@ -1492,6 +1516,12 @@ def main():
             steam_ids(games)
         except Exception as e:
             log(f"  Steam's store couldn't be searched ({e})")
+        fix_stores(games)
+        # NVIDIA named no store, and Steam sells a game of exactly that name
+        # (Caliber): it plays through Steam
+        for g in games.values():
+            if not str(g.get("store") or "").strip() and str(g.get("steam") or "").isdigit():
+                g["store"] = "STEAM"
         if c.get("control_badges", True) is not False:
             try:
                 steam_controls(games)

@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.21
+
+- **NVIDIA only free-to-play no longer lists games that need Steam or Epic.** Caliber had no store in NVIDIA's list, so it slipped in. Games with no named store are now left out, and Caliber shows as Steam. EVE Online is labeled by NVIDIA as using its own launcher, but it signs in through Steam or Epic, so it's left out too and shown as "Steam or Epic". A short built-in list covers games NVIDIA labels wrong.
+- Games that play through the publisher's own launcher (Albion Online, Wuthering Waves, Genshin Impact...) all say "Publisher's launcher" now, instead of some saying "Free to play".
+
 ## 2.0.20
 
 - **Works cleanly with Batocera Unofficial Add-ons (BUA).** With BUA installed, the app used to put BUA's whole shared-library folder in front of Batocera's. That folder includes its own Wayland, GTK and (on ARM) video-decoding libraries, so they could replace Batocera's. On ARM it also added the PC copies and skipped the printing-library stand-in. Now the app borrows only the one printing library it needs from BUA, or uses its own stand-in. The README has a BUA section.
