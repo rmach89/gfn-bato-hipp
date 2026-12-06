@@ -193,6 +193,8 @@ for k in ("force_x11", "runtime", "no_sandbox", "app_args", "sign_in_helper", "s
     c.pop(k, None)
 if "sign_in_engine_download" in c:
     c["engine_download"] = c.pop("sign_in_engine_download")
+# the "NVIDIA only" lists (only NVIDIA's demos) were dropped in 2.0.22
+c["game_list"] = {"nvidia": "nvidia_free", "library_nvidia": "library_nvidia_free"}.get(c.get("game_list"), c.get("game_list", "library"))
 open(mine, "w").write(json.dumps(c, indent=2) + "\n")
 MERGE_EOF
         continue

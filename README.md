@@ -40,7 +40,6 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
   - **Games I pick**: only the games you add with LB + RB + LT + RT.
   - **Free-to-play games**: every game NVIDIA marks Free To Play.
   - **Your library plus the free-to-play games**.
-  - **NVIDIA only**: the games GeForce NOW plays on its own, with no store to link (Steam, Epic, Ubisoft...) and no game account, which today means mostly NVIDIA's instant-play demos. Also as **Library + NVIDIA only**.
   - **NVIDIA only free-to-play**: the free-to-play games that don't play through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net. Also as **Library + NVIDIA only free-to-play**.
   - **Every GeForce NOW game**: NVIDIA's whole catalog (thousands of games: slow and big).
   - **Off**: just GeForce NOW itself.
@@ -155,7 +154,7 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 | `pick_combo` | LB + RB + LT + RT (or F8) adds a game to the list (`true`) |
 | `gpu_acceleration` | `false` is safe mode (no graphics acceleration) |
 | `report_windows` | tell NVIDIA's stream servers this is Windows (`false`; some stream options are only offered there) |
-| `game_list` | `library` (default), `picked`, `free`, `library_free`, `nvidia` (NVIDIA only), `library_nvidia`, `nvidia_free` (NVIDIA only free-to-play), `library_nvidia_free`, `all` or `off` |
+| `game_list` | `library` (default), `picked`, `free`, `library_free`, `nvidia_free` (NVIDIA only free-to-play), `library_nvidia_free`, `all` or `off` |
 | `game_list_3d` | 3D game boxes (`true` by default) |
 | `game_list_stores` | with `all` or `free`: only these stores, e.g. `["STEAM", "EPIC"]` |
 | `game_list_refresh_days` | how often NVIDIA's catalog is fetched again for `all` and the free-to-play games (3) |

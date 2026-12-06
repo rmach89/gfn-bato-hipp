@@ -66,8 +66,6 @@ LIST_CHOICES = [
     ("picked", "Games I pick", "Only the games you add in GeForce NOW with LB + RB + LT + RT (or F8)."),
     ("free", "Free-to-play games", "Every free-to-play game on GeForce NOW. No store purchase needed."),
     ("library_free", "Library + free-to-play", "Your library, plus every free-to-play game."),
-    ("nvidia", "NVIDIA only", "Games GeForce NOW plays on its own: no store to link, no game account."),
-    ("library_nvidia", "Library + NVIDIA only", "Your library, plus the NVIDIA-only games."),
     ("nvidia_free", "NVIDIA only free-to-play", "Free-to-play games that don't need Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net."),
     ("library_nvidia_free", "Library + NVIDIA only free-to-play", "Your library, plus the NVIDIA only free-to-play games."),
     ("all", "Every GeForce NOW game", "Thousands of games: takes a long time and a lot of space."),
@@ -82,7 +80,11 @@ FPS_CHOICES = ["auto", "30", "60", "120"]
 FPS_NAMES = {"auto": "Auto", "30": "30", "60": "60", "120": "120"}
 
 
+OLD_LISTS = {"nvidia": "nvidia_free", "library_nvidia": "library_nvidia_free"}   # dropped lists: what they became
+
+
 def list_label(v):
+    v = OLD_LISTS.get(v, v)
     return next((n for k, n, _ in LIST_CHOICES if k == v), "Your library")
 
 
@@ -302,7 +304,7 @@ class App:
 
     def open_choose(self):
         gl = str(cfg().get("game_list", "library"))
-        self.choose_sel = next((i for i, (k, _, _) in enumerate(LIST_CHOICES) if k == gl), 0)
+        self.choose_sel = next((i for i, (k, _, _) in enumerate(LIST_CHOICES) if k == OLD_LISTS.get(gl, gl)), 0)
         self.screen = "choose"
 
     def open_log(self):

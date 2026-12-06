@@ -102,14 +102,12 @@ MENU
             echo "   p  Only the games you pick (LB + RB + LT + RT, or F8, in GeForce NOW)"
             echo "   f  Free-to-play games (no store account with the game needed)"
             echo "   b  Both: your library plus the free-to-play games"
-            echo "   n  NVIDIA only: games GeForce NOW plays with no store or game account"
-            echo "   m  Your library plus the NVIDIA-only games"
             echo "   v  NVIDIA only free-to-play: free-to-play games not through Steam, Epic, Ubisoft, EA, Xbox, GOG or Battle.net"
             echo "   w  Your library plus the NVIDIA only free-to-play games"
             echo "   a  Every GeForce NOW game (thousands: takes a long time and a lot of space)"
             echo "   o  Off (just GeForce NOW itself)"
             read -r -p "   Game list: " g
-            case "$g" in l|L) v=library ;; p|P) v=picked ;; f|F) v=free ;; b|B) v=library_free ;; n|N) v=nvidia ;; m|M) v=library_nvidia ;; v|V) v=nvidia_free ;; w|W) v=library_nvidia_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
+            case "$g" in l|L) v=library ;; p|P) v=picked ;; f|F) v=free ;; b|B) v=library_free ;; v|V) v=nvidia_free ;; w|W) v=library_nvidia_free ;; a|A) v=all ;; o|O) v=off ;; *) continue ;; esac
             set_value game_list "\"$v\""
             update_list "$v"
             ;;

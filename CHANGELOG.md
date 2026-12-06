@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.22
+
+- **The NVIDIA only lists are gone.** They held only NVIDIA's instant-play demos, which stop partway and send you to buy the game. If you had **NVIDIA only** or **Library + NVIDIA only** chosen, you now get **NVIDIA only free-to-play** or **Library + NVIDIA only free-to-play**.
+
 ## 2.0.21
 
 - **NVIDIA only free-to-play no longer lists games that need Steam or Epic.** Caliber had no store in NVIDIA's list, so it slipped in. Games with no named store are now left out, and Caliber shows as Steam. EVE Online is labeled by NVIDIA as using its own launcher, but it signs in through Steam or Epic, so it's left out too and shown as "Steam or Epic". A short built-in list covers games NVIDIA labels wrong.
