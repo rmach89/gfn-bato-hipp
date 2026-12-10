@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.26
+
+- HippOS: the installer and README now say **Start menu**, since HippOS has no F1 menu. That's where GeForce NOW, GeForce NOW Settings and GeForce NOW Uninstaller are.
+
 ## 2.0.25
 
 - **Follows Batocera Unofficial Add-ons' (BUA) rules.** On old Batocera without services, the add-on's boot line is added to the end of custom.sh, and the file is no longer rewritten. That file holds every add-on's boot lines.

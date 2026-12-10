@@ -22,7 +22,7 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
 
 | | The add-on | NVIDIA's web player |
 |---|---|---|
-| Carousel, F1 shortcuts, Settings | The GeForce NOW system, logo, background, GeForce NOW Settings | |
+| Carousel, F1 / Start menu shortcuts, Settings | The GeForce NOW system, logo, background, GeForce NOW Settings | |
 | Controller in the menus | Green highlight: D-pad moves, A selects, B back, Y search; on-screen keyboard | |
 | Sign-in | In the app itself, with the on-screen keyboard | NVIDIA's sign-in page |
 | Game list | Your games in `/userdata/roms/gfn`, with pictures and 3D boxes | Your library and NVIDIA's game catalog |
@@ -82,7 +82,7 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 
 - **Carousel logo:** HippOS's main theme (es-theme-hippos) ships the GeForce NOW logo itself, and the add-on never touches it. HippOS's other built-in themes (es-theme-hippos-minimal) show each system's logo in one colour, tinted to match the theme: the add-on gives them a one-colour GeForce NOW logo, placed with HippOS's password-free `sudo` and put back after HippOS updates. Themes in `/userdata/themes` get the logo too. A logo HippOS ships is never replaced or removed, not even by the uninstaller.
 - **Service:** the `gfn` service is added through `hippos-services` (EmulationStation → Services). HippOS doesn't start services at boot, so the carousel logo is put back by an EmulationStation start script (a link to the add-on's own script) instead.
-- **F1 menu:** the three shortcuts go in the desktop's applications menu.
+- **Start menu:** HippOS has no F1 menu. GeForce NOW, GeForce NOW Settings and GeForce NOW Uninstaller go in the desktop's Start menu.
 - **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while GeForce NOW is open, so they don't reach the game; they're back when it closes.
 - **View + Menu exit:** the app watches for it itself. A backup watcher reads the controllers directly, which needs your user in the `input` group; if it isn't, `gfn.log` says so.
 - **Questions:** the installer asks nothing on HippOS (Launch Single Game stays off; `GFN_SINGLE_LAUNCH=yes` adds it).
@@ -104,7 +104,7 @@ GeForce NOW isn't in BUA's app menu yet: install it with the command under [Inst
 
 > **Not in BUA or HippOS's Content Downloader yet.** For now, the command below is the only way to install GeForce NOW.
 
-Open a terminal (F1 → Applications → xterm, or SSH) and run:
+Open a terminal (Batocera: F1 → Applications → xterm; HippOS: a terminal from the desktop's Start menu; or SSH) and run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash
@@ -147,7 +147,7 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 
 ## Settings
 
-**GeForce NOW Settings** is in EmulationStation's GeForce NOW list (right under GeForce NOW) and in F1 → Applications: a fullscreen menu for the controller and the keyboard. Or edit `/userdata/system/add-ons/gfn/config.json`:
+**GeForce NOW Settings** is in EmulationStation's GeForce NOW list (right under GeForce NOW) and in F1 → Applications (on HippOS, the Start menu): a fullscreen menu for the controller and the keyboard. Or edit `/userdata/system/add-ons/gfn/config.json`:
 
 | Setting | What it does |
 |---|---|
@@ -186,7 +186,7 @@ Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-bato-hipp/iss
 
 ## Uninstall
 
-F1 → Applications → **GeForce NOW Uninstaller**, or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove the app's engine and your NVIDIA sign-in on this machine (and NVIDIA's Flatpak app, if 1.x left it), Launch Single Game and the settings. `--all` removes everything without asking.
+F1 → Applications → **GeForce NOW Uninstaller** (on HippOS, Start menu → **GeForce NOW Uninstaller**), or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove the app's engine and your NVIDIA sign-in on this machine (and NVIDIA's Flatpak app, if 1.x left it), Launch Single Game and the settings. `--all` removes everything without asking.
 
 ## Credits
 

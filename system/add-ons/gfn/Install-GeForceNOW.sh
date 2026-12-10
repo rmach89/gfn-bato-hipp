@@ -50,7 +50,7 @@ GAME="GeForce NOW.gfn"
 # service to put them back.
 OS=batocera
 [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ] && OS=hippos
-# HippOS's desktop (F1) reads its menu from here (HOME=/userdata there)
+# HippOS's desktop Start menu reads its shortcuts from here (HOME=/userdata there)
 DESK_APPS=/userdata/.local/share/applications
 
 echo "$(date): installing GeForce NOW"
@@ -535,13 +535,13 @@ Categories=Utility;batocera.linux;
 DESKTOP_EOF
 chmod 755 "$APPS/gfn-geforce-now.desktop" "$APPS/gfn-uninstall.desktop" "$APPS/gfn-settings.desktop"
 if [ "$OS" = hippos ]; then
-    # HippOS's desktop (F1) has a full menu that reads the user's own folder:
+    # HippOS's desktop has a Start menu that reads the user's own folder:
     # no copy in the system area needed
     mkdir -p "$DESK_APPS"
     for f in gfn-geforce-now.desktop gfn-uninstall.desktop gfn-settings.desktop; do
         sed 's/;batocera\.linux;/;/' "$APPS/$f" > "$DESK_APPS/$f" && chmod 755 "$DESK_APPS/$f"
     done
-    echo "Added \"GeForce NOW\", \"GeForce NOW Settings\" and \"GeForce NOW Uninstaller\" to the desktop's applications menu (F1)."
+    echo "Added \"GeForce NOW\", \"GeForce NOW Settings\" and \"GeForce NOW Uninstaller\" to the desktop's Start menu."
 # Batocera's F1 > Applications reads the system folder, so put a copy there too
 elif mkdir -p "$SYSAPPS" 2>/dev/null && cp -f "$APPS/gfn-geforce-now.desktop" "$APPS/gfn-uninstall.desktop" "$APPS/gfn-settings.desktop" "$SYSAPPS/" 2>/dev/null; then
     chmod 755 "$SYSAPPS/gfn-geforce-now.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-settings.desktop"
@@ -616,7 +616,8 @@ if [ "$OS" = hippos ] && [ "$(id -u)" = 0 ]; then
     fi
 fi
 echo "Installed. Restart EmulationStation to see GeForce NOW in the carousel."
-echo "To remove it later: F1 > Applications > GeForce NOW Uninstaller,"
+if [ "$OS" = hippos ]; then echo "To remove it later: Start menu > GeForce NOW Uninstaller,"
+else echo "To remove it later: F1 > Applications > GeForce NOW Uninstaller,"; fi
 echo "or run: bash /userdata/system/add-ons/gfn/uninstall.sh"
 
 # refresh lists (best effort)
