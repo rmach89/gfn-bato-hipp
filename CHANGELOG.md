@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.24
+
+- **Signing in with Google works.** Google turns away sign-ins from apps built on Chromium ("Couldn't sign you in. This browser or app may not be secure"), and the app is built on Electron, which is Chromium. Google's sign-in pages now get a Firefox identity, which Google accepts. That covers both what each request says (no Chromium browser hints) and what the page's scripts can see. GeForce NOW's own pages still get Edge, which the player needs.
+
 ## 2.0.23
 
 - **No more "NVIDIA only" lists at all.** NVIDIA only free-to-play and Library + NVIDIA only free-to-play are gone too. Their games (Enlisted, War Thunder, Genshin Impact...) are all in **Free-to-play games**, which is where you're moved if you had one of them chosen (or **Library + free-to-play**). The game lists are now: Your library, Games I pick, Free-to-play, Library + free-to-play, Every GeForce NOW game, and Off.

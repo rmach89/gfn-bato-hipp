@@ -13,6 +13,26 @@ function (cfg) {
   if (window.__gfnHooks) return;
   window.__gfnHooks = true;
 
+  // ---------- Google's sign-in: what its scripts see is Firefox ----------
+  // (main.js: Google turns away Chromium-based apps, but lets Firefox in)
+  if (cfg.firefox) {
+    const N = Navigator.prototype;
+    const set = (k, v) => { try { Object.defineProperty(N, k, { configurable: true, enumerable: true, get: () => v }); } catch (e) { /* ignore */ } };
+    const linux = /aarch64/.test(cfg.firefox) ? 'Linux aarch64' : 'Linux x86_64';
+    set('userAgent', cfg.firefox);
+    set('appVersion', '5.0 (X11)');
+    set('platform', linux);
+    set('oscpu', linux);
+    set('vendor', '');
+    set('vendorSub', '');
+    set('productSub', '20100101');
+    set('buildID', '20181001000000');
+    // Chromium-only things Firefox doesn't have
+    try { delete N.userAgentData; } catch (e) { /* ignore */ }
+    try { delete window.chrome; } catch (e) { /* ignore */ }
+    try { if ('chrome' in window) Object.defineProperty(window, 'chrome', { configurable: true, value: undefined }); } catch (e) { /* ignore */ }
+  }
+
   // ---------- 1. the controller ----------
   const realGet = Navigator.prototype.getGamepads;
   const NONE = [null, null, null, null];

@@ -102,12 +102,42 @@ function where(url) { try { const u = new URL(url); if (u.protocol === 'data:') 
 // Electron does), with matching "client hints".
 const CHROME = process.versions.chrome, MAJOR = CHROME.split('.')[0];
 const UA = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME} Safari/537.36 Edg/${CHROME}`;
+// ---------- Google's sign-in: Firefox ----------
+// Google turns away sign-ins from apps built on Chromium, Electron included
+// ("Couldn't sign you in. This browser or app may not be secure"). It lets
+// Firefox in, so its sign-in pages meet Firefox: in what each request says
+// (no Chromium "client hints") and in what the page's scripts can see
+// (page-hooks.js). NVIDIA's pages still meet Edge.
+// Firefox's version now (a new one every four weeks: 145 on 11 Nov 2025),
+// one behind to be safe
+const FIREFOX = String(Math.max(140, 145 + Math.floor((Date.now() - Date.UTC(2025, 10, 11)) / (28 * 864e5)) - 1)) + '.0';
+const FIREFOX_UA = `Mozilla/5.0 (X11; Linux ${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}; rv:${FIREFOX}) Gecko/20100101 Firefox/${FIREFOX}`;
+const SIGNIN_HOSTS = /(^|\.)google\.com$/i;
+const isSignIn = url => {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'https:' && SIGNIN_HOSTS.test(u.hostname)) || (!!TEST_HOST && u.host === TEST_HOST && u.pathname.startsWith('/google-signin'));
+  } catch (e) { return false; }
+};
+// a window turns Firefox before it opens one of those pages, and back after
+function signInIdentity(wc, url) {
+  try { if (!wc.isDestroyed()) wc.setUserAgent(isSignIn(url) ? FIREFOX_UA : UA); } catch (e) { /* ignore */ }
+}
+
 function setupSession(ses) {
   ses.setUserAgent(UA);
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const h = d.requestHeaders;
     let host = '';
     try { host = new URL(d.url).hostname; } catch (e) { /* ignore */ }
+    // a sign-in page, or anything it loads
+    let page = '';
+    try { page = d.webContents && !d.webContents.isDestroyed() ? d.webContents.getURL() : ''; } catch (e) { /* ignore */ }
+    if ((d.resourceType === 'mainFrame' && isSignIn(d.url)) || (d.resourceType !== 'mainFrame' && isSignIn(page))) {
+      for (const k of Object.keys(h)) if (/^(user-agent|sec-ch-ua.*)$/i.test(k)) delete h[k];
+      h['User-Agent'] = FIREFOX_UA;
+      return cb({ requestHeaders: h });
+    }
     if (/(^|\.)(nvidia\.com|nvidiagrid\.net|geforcenow\.com|geforce\.com)$/i.test(host) || (TEST_HOST && d.url.includes('//' + TEST_HOST + '/'))) {
       h['sec-ch-ua'] = `"Microsoft Edge";v="${MAJOR}", "Chromium";v="${MAJOR}", "Not_A Brand";v="24"`;
       h['sec-ch-ua-mobile'] = '?0';
@@ -141,7 +171,7 @@ function hookConfig() {
 const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8');
 ipcMain.on('gfn-boot', e => {
   e.returnValue = {
-    hooks: `(${HOOKS_SRC})(${JSON.stringify(hookConfig())});`,
+    hooks: `(${HOOKS_SRC})(${JSON.stringify(Object.assign(hookConfig(), { firefox: isSignIn((e.senderFrame && e.senderFrame.url) || e.sender.getURL()) ? FIREFOX_UA : '' }))});`,
     cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: FOR_GAME ? GAME_ARG : '', gameTitle: FOR_GAME ? String(process.env.GFN_GAME_TITLE || '').slice(0, 120) : '' },
   };
 });
@@ -239,7 +269,8 @@ ipcMain.on('gfn-quit', (e, why) => quit(String(why || 'controller')));
 let win = null;
 function guard(wc, isPopup) {
   const check = (e, url) => {
-    if (!allowed(url)) { e.preventDefault(); log(`blocked: ${where(url)}`); wc.send('gfn-toast', 'That page isn\'t available in GeForce NOW here'); }
+    if (!allowed(url)) { e.preventDefault(); log(`blocked: ${where(url)}`); wc.send('gfn-toast', 'That page isn\'t available in GeForce NOW here'); return; }
+    signInIdentity(wc, url);
   };
   wc.on('will-navigate', check);
   wc.on('will-redirect', check);
@@ -254,7 +285,8 @@ function guard(wc, isPopup) {
     log(`opening a sign-in window: ${where(url)}`);
     return { action: 'allow', overrideBrowserWindowOptions: windowOptions() };
   });
-  wc.on('did-create-window', child => {
+  wc.on('did-create-window', (child, details) => {
+    if (details && details.url) signInIdentity(child.webContents, details.url);
     guard(child.webContents, true);
     child.setAlwaysOnTop(true, 'screen-saver');
     child.on('closed', () => { if (win && !win.isDestroyed()) win.focus(); });
@@ -262,7 +294,10 @@ function guard(wc, isPopup) {
   wc.on('did-start-navigation', (e, u, inPlace, main) => {
     const url = e && e.url !== undefined ? e.url : u;
     const isMain = e && e.isMainFrame !== undefined ? e.isMainFrame : main;
-    if (isMain && url && !(e && e.isSameDocument)) log(`page: ${where(url)}`);
+    if (isMain && url && !(e && e.isSameDocument)) {
+      log(`page: ${where(url)}${isSignIn(url) ? ' (as Firefox, for Google\'s sign-in)' : ''}`);
+      signInIdentity(wc, url);
+    }
   });
   // GeForce NOW moves between its pages without loading (#/...): noted too
   let lastRoute = '';

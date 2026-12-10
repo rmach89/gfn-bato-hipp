@@ -143,6 +143,14 @@ fs.writeFileSync(H + '/config.json', JSON.stringify({ stream_resolution: '1440p'
   ok(/Microsoft Edge/.test(posts[posts.length - 1].chua || ''), 'client hints say Edge: ' + posts[posts.length - 1].chua);
   const pages = fs.readdirSync(H + '/library-pages');
   ok(pages.some(n => n.startsWith('lib-')), 'library page kept: ' + pages.join(','));
+  // Google's sign-in (in a window of its own) meets Firefox; NVIDIA's pages still meet Edge
+  const [signin] = await Promise.all([app.waitForEvent('window'), page.evaluate(() => { window.open('/google-signin/'); })]);
+  await signin.waitForFunction(() => window.seen && window.got, null, { timeout: 8000 }).catch(() => {});
+  const got = await signin.evaluate(() => window.got).catch(() => null), seen = await signin.evaluate(() => window.seen).catch(() => null);
+  ok(got && /Firefox\/\d+/.test(got['user-agent'] || '') && !/Chrome|Edg/.test(got['user-agent']) && !Object.keys(got).some(k => k.startsWith('sec-ch-ua')), 'the sign-in page is asked for as Firefox, with no Chromium hints: ' + JSON.stringify(got));
+  ok(seen && /Firefox\/\d+/.test(seen.ua) && !/Chrome/.test(seen.ua) && !seen.uad && !seen.chrome && seen.vendor === '', 'the sign-in page\'s scripts see Firefox: ' + JSON.stringify(seen));
+  await signin.close().catch(() => {});
+  ok(/Edg\//.test(await page.evaluate(() => navigator.userAgent)), 'GeForce NOW itself still sees Edge');
   // hold View + Menu: closes
   await page.evaluate(() => window.postMessage({ __gfnTestPad: [8, 9] }, '*'));
   const closed = await Promise.race([app.waitForEvent('close').then(() => true), new Promise(r => setTimeout(() => r(false), 4500))]);
