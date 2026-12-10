@@ -592,22 +592,11 @@ elif [ "$MODE" = service ]; then
     echo "The gfn service ($SVC_DIR/gfn -> $FILES/gfn-service.sh) keeps the shortcuts and carousel art (System settings > Services)."
 else
     LINE='[ "$1" = "stop" ] || bash /userdata/system/add-ons/gfn/gfn-service.sh start >/dev/null 2>&1 &  # gfn-boot-restore (GeForce NOW: links its F1 shortcuts and carousel art at boot)'
-    if [ -f "$CUSTOM" ]; then
-        if ! grep -q '# gfn-boot-restore' "$CUSTOM"; then
-            python3 - "$CUSTOM" "$LINE" <<'CUSTOM_EOF'
-import sys
-p, line = sys.argv[1], sys.argv[2]
-text = open(p, encoding="utf-8", errors="surrogateescape").read().replace("\r\n", "\n")
-lines = text.split("\n")
-at = 1 if lines and lines[0].startswith("#!") else 0
-lines.insert(at, line)
-open(p, "w", encoding="utf-8", errors="surrogateescape").write("\n".join(lines))
-CUSTOM_EOF
-        fi
-    else
-        printf '#!/bin/bash\n%s\n' "$LINE" > "$CUSTOM"
-        touch "$FILES/created-custom-sh"
-    fi
+    # added the way Batocera Unofficial Add-ons asks every add-on to: the file
+    # made only when missing, and the line added at the end (custom.sh holds
+    # every add-on's boot lines, so it's never rewritten)
+    [ -f "$CUSTOM" ] || { echo "#!/bin/bash" > "$CUSTOM"; touch "$FILES/created-custom-sh"; }
+    grep -q '# gfn-boot-restore' "$CUSTOM" || echo "$LINE" >> "$CUSTOM"
     chmod +x "$CUSTOM" 2>/dev/null
     bash "$FILES/gfn-service.sh" start
     echo "This Batocera has no services: keeping the shortcuts and carousel art with a line in $CUSTOM."

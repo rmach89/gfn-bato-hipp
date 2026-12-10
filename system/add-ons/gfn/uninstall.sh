@@ -4,7 +4,8 @@
 #     bash /userdata/system/add-ons/gfn/uninstall.sh
 # It asks whether to keep Launch Single Game, whether to keep the app's
 # engine (and your NVIDIA sign-in), and whether to keep the settings for a
-# reinstall. --all removes everything without asking.
+# reinstall. --all (or BUA's --ignore-warning) removes everything without
+# asking.
 # The "GeForce NOW Uninstaller" shortcut in F1 > Applications runs this in
 # a terminal window with --from-menu (waits for Enter at the end).
 # This file lives in the folder it may delete, so it's read whole first.
@@ -17,7 +18,10 @@ ALL=0
 FROM_MENU=0
 for arg in "$@"; do
     case "$arg" in
-        --all) ALL=1 ;;
+        # --ignore-warning: how Batocera Unofficial Add-ons (BUA) asks for an
+        # uninstall without questions (its "bua uninstall" command, LB + RB
+        # in its app)
+        --all|--ignore-warning) ALL=1 ;;
         --from-menu) FROM_MENU=1 ;;
     esac
 done
@@ -47,7 +51,9 @@ yes_no() {   # yes_no <question> <default y|n>: 0 = yes
 
 if [ "$ALL" != 1 ]; then
     echo
-    yes_no "You are about to remove GeForce NOW from EmulationStation. Are you sure?" n || { say "Nothing was changed."; finish 0; }
+    # (a "no" from BUA's app ends with an error, so BUA keeps GeForce NOW on
+    # its list of installed apps)
+    yes_no "You are about to remove GeForce NOW from EmulationStation. Are you sure?" n || { say "Nothing was changed."; if [ -n "$BUA" ]; then finish 1; else finish 0; fi; }
 fi
 
 # Launch Single Game (came with this package): keep it for other systems?

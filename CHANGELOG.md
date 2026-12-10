@@ -2,6 +2,11 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.25
+
+- **Follows Batocera Unofficial Add-ons' (BUA) rules.** On old Batocera without services, the add-on's boot line is added to the end of custom.sh, and the file is no longer rewritten. That file holds every add-on's boot lines.
+- **The uninstaller works the way BUA runs uninstallers.** BUA's no-questions uninstall (`--ignore-warning`, LB + RB in its app) removes everything without asking. Answering No in BUA's app now tells BUA nothing was removed, so GeForce NOW stays on its list.
+
 ## 2.0.24
 
 - **Signing in with Google works.** Google turns away sign-ins from apps built on Chromium ("Couldn't sign you in. This browser or app may not be secure"), and the app is built on Electron, which is Chromium. Google's sign-in pages now get a Firefox identity, which Google accepts. That covers both what each request says (no Chromium browser hints) and what the page's scripts can see. GeForce NOW's own pages still get Edge, which the player needs.
