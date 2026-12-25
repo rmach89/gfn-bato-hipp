@@ -106,7 +106,7 @@ if [ -d "$FILES" ]; then
         say "Deleted $FILES."
     else
         ( cd "$FILES" 2>/dev/null && rm -rf launchsingle store-icons app update-staged signin-app signin-runtime signin-runtime.new signin-profile sandbox lib theme-backups ./*.sh ./*.py ./*.png ./*.jpg es_systems_gfn.cfg gamelist.xml \
-            hippos-theme-files.txt added-to-list theme-installed.txt catalog-cache.json launchbox-index.json gamelist-state.json __pycache__ )
+            installed-from-bua hippos-theme-files.txt added-to-list theme-installed.txt catalog-cache.json launchbox-index.json gamelist-state.json __pycache__ )
         cat > "$FILES/KEPT-FOR-REINSTALL.txt" <<'KEPT_EOF'
 The GeForce NOW add-on was uninstalled; its settings (config.json) were
 kept so a reinstall keeps your choices. Delete this folder to remove them:

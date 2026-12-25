@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.27
+
+- **Installed from Batocera Unofficial Add-ons (BUA), there's no Uninstaller shortcut.** BUA's own Uninstall removes GeForce NOW, so F1 > Applications (or HippOS's Start menu) only gets GeForce NOW and GeForce NOW Settings. The add-on remembers it came from BUA, so its own updates (Settings > Updates) keep it that way. Installs from the terminal still get the Uninstaller shortcut.
+
 ## 2.0.26
 
 - HippOS: the installer and README now say **Start menu**, since HippOS has no F1 menu. That's where GeForce NOW, GeForce NOW Settings and GeForce NOW Uninstaller are.

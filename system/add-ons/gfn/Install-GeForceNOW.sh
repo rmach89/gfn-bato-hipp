@@ -499,6 +499,19 @@ UNINSTALL_EOF
 chmod +x "$FILES/Uninstall-GeForceNOW.sh"
 
 # --- F1 > Applications shortcuts ---
+# Installed from Batocera Unofficial Add-ons (BUA): BUA's own Uninstall
+# removes GeForce NOW, so there's no Uninstaller shortcut. Remembered, so
+# the add-on's own updates (which don't run from BUA) keep it that way.
+[ -n "$GFN_FROM_BUA" ] && : > "$FILES/installed-from-bua"
+FROM_BUA=
+[ -f "$FILES/installed-from-bua" ] && FROM_BUA=1
+SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop"
+[ -n "$FROM_BUA" ] || SHORTCUTS="$SHORTCUTS gfn-uninstall.desktop"
+if [ -n "$FROM_BUA" ]; then
+    SHORTCUT_NAMES='"GeForce NOW" and "GeForce NOW Settings"'
+else
+    SHORTCUT_NAMES='"GeForce NOW", "GeForce NOW Settings" and "GeForce NOW Uninstaller"'
+fi
 mkdir -p "$APPS"
 cat > "$APPS/gfn-geforce-now.desktop" <<DESKTOP_EOF
 [Desktop Entry]
@@ -533,24 +546,28 @@ Icon=$FILES/gfn-settings-icon.png
 Terminal=false
 Categories=Utility;batocera.linux;
 DESKTOP_EOF
-chmod 755 "$APPS/gfn-geforce-now.desktop" "$APPS/gfn-uninstall.desktop" "$APPS/gfn-settings.desktop"
+if [ -n "$FROM_BUA" ]; then
+    rm -f "$APPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$DESK_APPS/gfn-uninstall.desktop" 2>/dev/null
+    echo "Installed from BUA: remove GeForce NOW from BUA (no Uninstaller shortcut)."
+fi
+for f in $SHORTCUTS; do chmod 755 "$APPS/$f"; done
 if [ "$OS" = hippos ]; then
     # HippOS's desktop has a Start menu that reads the user's own folder:
     # no copy in the system area needed
     mkdir -p "$DESK_APPS"
-    for f in gfn-geforce-now.desktop gfn-uninstall.desktop gfn-settings.desktop; do
+    for f in $SHORTCUTS; do
         sed 's/;batocera\.linux;/;/' "$APPS/$f" > "$DESK_APPS/$f" && chmod 755 "$DESK_APPS/$f"
     done
-    echo "Added \"GeForce NOW\", \"GeForce NOW Settings\" and \"GeForce NOW Uninstaller\" to the desktop's Start menu."
+    echo "Added $SHORTCUT_NAMES to the desktop's Start menu."
 # Batocera's F1 > Applications reads the system folder, so put a copy there too
-elif mkdir -p "$SYSAPPS" 2>/dev/null && cp -f "$APPS/gfn-geforce-now.desktop" "$APPS/gfn-uninstall.desktop" "$APPS/gfn-settings.desktop" "$SYSAPPS/" 2>/dev/null; then
-    chmod 755 "$SYSAPPS/gfn-geforce-now.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-settings.desktop"
+elif mkdir -p "$SYSAPPS" 2>/dev/null && ( cd "$APPS" && cp -f $SHORTCUTS "$SYSAPPS/" ) 2>/dev/null; then
+    for f in $SHORTCUTS; do chmod 755 "$SYSAPPS/$f"; done
 else
     echo "Could not copy the shortcuts to $SYSAPPS."
 fi
 # make F1 re-read its menu
 rm -rf /userdata/system/.cache/menus
-[ "$OS" = hippos ] || echo "Added \"GeForce NOW\", \"GeForce NOW Settings\" and \"GeForce NOW Uninstaller\" to F1 > Applications."
+[ "$OS" = hippos ] || echo "Added $SHORTCUT_NAMES to F1 > Applications."
 
 # the system area forgets changes at every reboot, so
 # gfn-service.sh links the theme art and F1 shortcuts there from
@@ -616,7 +633,8 @@ if [ "$OS" = hippos ] && [ "$(id -u)" = 0 ]; then
     fi
 fi
 echo "Installed. Restart EmulationStation to see GeForce NOW in the carousel."
-if [ "$OS" = hippos ]; then echo "To remove it later: Start menu > GeForce NOW Uninstaller,"
+if [ -n "$FROM_BUA" ]; then echo "To remove it later: uninstall GeForce NOW from BUA,"
+elif [ "$OS" = hippos ]; then echo "To remove it later: Start menu > GeForce NOW Uninstaller,"
 else echo "To remove it later: F1 > Applications > GeForce NOW Uninstaller,"; fi
 echo "or run: bash /userdata/system/add-ons/gfn/uninstall.sh"
 

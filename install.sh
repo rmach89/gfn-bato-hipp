@@ -273,7 +273,10 @@ else
 fi
 # Settings > Updates follows the tag this was installed from (GFN_TAG), else main
 if [ -n "$TAG" ]; then echo "tag $TAG" > "$FILES/update-ref"; else rm -f "$FILES/update-ref"; fi
-GFN_SINGLE_LAUNCH="$SINGLE" bash "$FILES/Install-GeForceNOW.sh"
+# GFN_FROM_BUA: BUA's own installer for GeForce NOW sets it (its app's dialog
+# says so too), and BUA's Uninstall then removes the add-on
+[ -n "$BUA" ] && GFN_FROM_BUA=1
+GFN_FROM_BUA="${GFN_FROM_BUA:-}" GFN_SINGLE_LAUNCH="$SINGLE" bash "$FILES/Install-GeForceNOW.sh"
 cat "$LOGDIR/gfn-install.log" 2>/dev/null
 [ -f "$FILES/Uninstall-GeForceNOW.sh" ] || fail "GeForce NOW didn't install; see above."
 if [ -x "$FILES/runtime/electron" ]; then
