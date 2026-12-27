@@ -86,11 +86,23 @@ def list_label(v):
     return next((n for k, n, _ in LIST_CHOICES if k == v), "Your library")
 
 
+# what's at the top of EmulationStation's GeForce NOW list ("list_entries")
+ENTRY_CHOICES = ["both", "app", "settings", "none"]
+ENTRY_NAMES = {"both": "GeForce NOW and Settings", "app": "GeForce NOW only", "settings": "Settings only", "none": "Neither"}
+
+
+def entries_now(c):
+    v = str(c.get("list_entries") or "").lower()
+    if v not in ENTRY_CHOICES:
+        v = "app" if c.get("settings_in_list") is False else "both"   # the setting before 2.0.31
+    return v
+
+
 # ---------- the menu ----------
 # the groups down the left, and which settings each one holds (by label)
 SECTION_LAYOUT = [
     ("Game list", ["Game list in EmulationStation", "Update the game list now", "3D game boxes",
-                   "SteamGridDB key (more game art)", "Show Settings in the game list"]),
+                   "SteamGridDB key (more game art)", "Top of the game list"]),
     ("Streaming", ["Stream resolution", "Frame rate", "Graphics acceleration"]),
     ("Controller", ["Controller in GeForce NOW's menus", "Close the app with View + Menu", "Add games with LB + RB + LT + RT"]),
     ("Add-on", ["Updates (add-on and engine)", "Show the last launch's log", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
@@ -244,9 +256,10 @@ class App:
             Item("SteamGridDB key (more game art)", "Set" if str(c.get("steamgriddb_api_key") or "").strip() else "Not set",
                  "Fan-made covers, logos and backgrounds for games NVIDIA has no pictures for. Free key: steamgriddb.com > Preferences > API.",
                  self.open_key, "choose"),
-            Item("Show Settings in the game list", "On" if on("settings_in_list") else "Off",
-                 "GeForce NOW Settings as the second entry in the GeForce NOW list.",
-                 self.toggle_settings_entry, "toggle"),
+            Item("Top of the game list", ENTRY_NAMES[entries_now(c)],
+                 "What's listed above the games: GeForce NOW and/or GeForce NOW Settings. "
+                 "(GeForce NOW stays while the list has no games.)",
+                 self.cycle_entries, "toggle"),
         ]
         out += [
             Item("Stream resolution", RES_NAMES.get(str(c.get("stream_resolution", "auto")).lower(), "Auto"),
@@ -317,8 +330,10 @@ class App:
         if str(cfg().get("game_list", "library")) != "off":
             self.update_list()
 
-    def toggle_settings_entry(self):
-        self.toggle("settings_in_list")
+    def cycle_entries(self):
+        i = ENTRY_CHOICES.index(entries_now(cfg()))
+        i = (i - 1) % len(ENTRY_CHOICES) if self.last_dir == "left" else (i + 1) % len(ENTRY_CHOICES)
+        set_cfg("list_entries", ENTRY_CHOICES[i])
         subprocess.run(["python3", os.path.join(FILES, "Sync-GameList.py"), "--settings-entry"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
 
@@ -658,7 +673,8 @@ class App:
     def value_colour(it):
         v = it.value or ""
         return GREEN if v.startswith("On") or (it.kind == "choose" and v != "Not set") \
-            or v.endswith("available") or v.startswith("New engine") else DIM
+            or v.endswith("available") or v.startswith("New engine") \
+            or (it.label == "Top of the game list" and v != "Neither") else DIM
 
     def draw_main(self, im, d):
         self.header(im, d)

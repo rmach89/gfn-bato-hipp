@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.31
+
+- **Choose what's at the top of the game list.** Settings > Game list > **Top of the game list**: GeForce NOW and Settings (the default), GeForce NOW only, Settings only, or Neither (just the games). It replaces "Show Settings in the game list". If you had that off, you get GeForce NOW only. GeForce NOW stays while the list has no games (for example with the game list Off), so the system never disappears from the carousel. Updates keep your choice.
+
 ## 2.0.30
 
 - **Settings is organized into groups.** The long list is now four groups down the left: **Game list**, **Streaming**, **Controller** and **Add-on** (updates, the last launch's log, sign out, uninstall), with Close Settings below them. Each group's settings show on the right in a narrower column, so each value sits next to its name, and every setting's explanation is written under it. A short line under each group shows where things stand (the list you chose, the stream quality, "Up to date"). A opens a group, B goes back, and B on the groups closes Settings.

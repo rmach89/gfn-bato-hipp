@@ -184,6 +184,10 @@ try:
     c, n = json.load(open(mine)), json.load(open(new))
 except Exception:
     sys.exit(0)
+# settings_in_list (on/off) became list_entries in 2.0.31: off = GeForce NOW only
+if "list_entries" not in c and c.get("settings_in_list") is False:
+    c["list_entries"] = "app"
+c.pop("settings_in_list", None)
 for k, v in n.items():
     if k not in c or k in ("version", "_help"):
         c[k] = v

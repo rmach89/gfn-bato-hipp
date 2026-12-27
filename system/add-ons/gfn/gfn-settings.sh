@@ -70,7 +70,7 @@ update_list() {
 
 while true; do
     clear
-    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; sil="$(get settings_in_list true)"; sgk="$(get steamgriddb_api_key "")"
+    gl="$(get game_list library)"; b3="$(get game_list_3d true)"; ex="$(get exit_combo true)"; le="$(get list_entries "")"; [ -n "$le" ] || { [ "$(get settings_in_list true)" = false ] && le=app || le=both; }; sgk="$(get steamgriddb_api_key "")"
     res="$(get stream_resolution auto)"; fps="$(get stream_fps auto)"; nav="$(get controller_nav true)"; gpu="$(get gpu_acceleration true)"
     eng="$(python3 "$FILES/Build-Runtime.py" --version 2>/dev/null)"; [ -n "$eng" ] && [ "$eng" != none ] && eng="Electron $eng" || eng="engine set up the next time GeForce NOW opens"
     case "$gl" in library) gls="your GeForce NOW library + picked games" ;; picked) gls="games I pick" ;; all) gls="every GeForce NOW game" ;; free) gls="free-to-play games" ;; library_free) gls="your library + free-to-play games" ;; nvidia|nvidia_free) gls="free-to-play games" ;; library_nvidia|library_nvidia_free) gls="your library + free-to-play games" ;; *) gls="off (just GeForce NOW itself)" ;; esac
@@ -89,7 +89,7 @@ while true; do
    8  Graphics acceleration:           $([ "$gpu" = false ] && echo "off (safe mode)" || echo on)
    9  Updates (add-on and engine)
   10  Show the last launch's log
-  11  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
+  11  Top of the game list:            $(case "$le" in app) echo "GeForce NOW only" ;; settings) echo "Settings only" ;; none) echo neither ;; *) echo "GeForce NOW and Settings" ;; esac)
   12  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
   13  Sign out of GeForce NOW
   14  Uninstall GeForce NOW (asks what to keep first)
@@ -129,7 +129,8 @@ MENU
         9) echo; python3 "$FILES/gfn-update.py"; echo; read -r -p "Press Enter to go back. " _ ;;
         10) echo; tail -n 40 /userdata/system/logs/gfn.log 2>/dev/null || echo "(no log yet)"; echo; read -r -p "Press Enter to go back. " _ ;;
         11)
-            if [ "$sil" = false ]; then set_value settings_in_list true; else set_value settings_in_list false; fi
+            case "$le" in both) le=app ;; app) le=settings ;; settings) le=none ;; *) le=both ;; esac
+            set_value list_entries "\"$le\""
             python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1
             ;;
         12)

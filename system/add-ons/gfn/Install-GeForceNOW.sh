@@ -327,8 +327,10 @@ if [ "$OS" = hippos ]; then
 fi
 
 # stop here if the important parts are missing, leaving the installer in place
-if [ ! -f "$ES/es_systems_gfn.cfg" ] || [ ! -x "$FILES/Launch-GeForceNOW.sh" ] || [ ! -f "$ROMS/$GAME" ]; then
-    echo "Install failed: the system file, launcher or placeholder is missing."
+# (the GeForce NOW entry's file can be gone on purpose: Settings > Top of the
+# game list can hide it, so the game list itself is what's checked)
+if [ ! -f "$ES/es_systems_gfn.cfg" ] || [ ! -x "$FILES/Launch-GeForceNOW.sh" ] || [ ! -f "$ROMS/gamelist.xml" ]; then
+    echo "Install failed: the system file, launcher or game list is missing."
     exit 1
 fi
 

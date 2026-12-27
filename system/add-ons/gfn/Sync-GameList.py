@@ -73,7 +73,7 @@ MODES = ("library", "picked", "all", "free", "library_free", "off")
 OLD_MODES = {"nvidia": "free", "library_nvidia": "library_free", "nvidia_free": "free", "library_nvidia_free": "library_free"}
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
-# the add-on's Settings, second in the list ("settings_in_list" in config.json).
+# the add-on's Settings, second in the list ("list_entries" in config.json).
 # Its file starts with "_" so Launch Single Game doesn't count it as a game.
 SETTINGS_FILE = "_GeForce NOW Settings.gfn"
 SETTINGS_PATH = "./" + SETTINGS_FILE
@@ -1084,9 +1084,45 @@ def pin_first(g):
         n.text = " " + (n.text or "GeForce NOW").strip()
 
 
+def list_entries():
+    """What's at the top of the list: both, app (GeForce NOW only), settings (Settings only) or none."""
+    c = cfg()
+    v = str(c.get("list_entries") or "").lower()
+    if v not in ("both", "app", "settings", "none"):
+        v = "app" if c.get("settings_in_list") is False else "both"   # the setting before 2.0.31
+    return v
+
+
+def place_app(root):
+    """GeForce NOW itself first in the list, or gone, as config.json says. It
+    stays when the list has no games, so the system is never empty (and
+    Launch Single Game still opens it from the carousel)."""
+    has_games = any((g.findtext("path") or "") not in (DASHBOARD, SETTINGS_PATH) for g in root.findall("game"))
+    show = list_entries() in ("both", "app") or not has_games
+    f = os.path.join(ROMS, DASHBOARD[2:])
+    if show:
+        if not os.path.exists(f):
+            write_atomic(f, "Placeholder for GeForce NOW. Launching it opens the GeForce NOW app.\n")
+        if not any((g.findtext("path") or "") == DASHBOARD for g in root.findall("game")):
+            try:
+                g = ET.parse(os.path.join(FILES, "gamelist.xml")).getroot().find("game")
+                pin_first(g)
+                root.insert(0, g)
+            except Exception:
+                pass
+        return
+    for g in list(root.findall("game")):
+        if (g.findtext("path") or "") == DASHBOARD:
+            root.remove(g)
+    try:
+        os.remove(f)
+    except OSError:
+        pass
+
+
 def place_settings(root):
     """GeForce NOW Settings as the second entry, or gone, as config.json says."""
-    on = cfg().get("settings_in_list", True) is not False
+    on = list_entries() in ("both", "settings")
     for g in list(root.findall("game")):
         if (g.findtext("path") or "") == SETTINGS_PATH:
             root.remove(g)
@@ -1114,7 +1150,7 @@ def place_settings(root):
     sub(g, "desc", "The add-on's settings: stream resolution and frame rate, the controller in "
         "GeForce NOW's menus, which games are listed here, 3D boxes, closing the app with View + Menu, "
         "updates and signing out.\n\n"
-        "To hide this entry: GeForce NOW Settings > Show Settings in the game list.")
+        "To hide this entry: GeForce NOW Settings > Game list > Top of the game list.")
     sub(g, "image", "./images/gfn-settings.png")
     sub(g, "thumbnail", "./images/gfn-settings.png")
     sub(g, "developer", "GeForce NOW add-on")
@@ -1126,6 +1162,7 @@ def place_settings(root):
 
 
 def write_gamelist(root):
+    place_app(root)
     place_settings(root)
     if hasattr(ET, "indent"):
         ET.indent(root, "  ")
@@ -1331,7 +1368,7 @@ def main():
     state.setdefault("games", {})
     os.makedirs(IMAGES, exist_ok=True)
     if "--settings-entry" in args:
-        # just the Settings entry (shown or hidden), the rest as it is
+        # just the entries at the top (GeForce NOW and Settings, shown or hidden), the rest as it is
         write_gamelist(load_gamelist())
         open(CHANGED, "w").write("settings\n")
         reload_es()

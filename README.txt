@@ -166,7 +166,7 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
 | `steamgriddb_api_key` | your free SteamGridDB key (empty = SteamGridDB not used) |
-| `settings_in_list` | GeForce NOW Settings as the second entry in EmulationStation's GeForce NOW list (`true`) or not (`false`) |
+| `list_entries` | What's at the top of EmulationStation's GeForce NOW list: `both` (GeForce NOW, then GeForce NOW Settings; the default), `app` (GeForce NOW only), `settings` (Settings only) or `none` (just the games). GeForce NOW stays while the list has no games, so the system is never empty |
 | `display` | `auto` (Wayland when the system runs it, else X11), `wayland` or `x11` |
 | `engine_download`, `electron_version` | download the engine when no Electron is already here (on); the version to download (empty = the newest) |
 
