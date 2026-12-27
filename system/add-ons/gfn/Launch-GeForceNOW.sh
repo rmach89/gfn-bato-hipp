@@ -90,7 +90,7 @@ fi
 if [ "$OS" = batocera ]; then
     APPS=/userdata/system/.local/share/applications
     restored=0
-    for f in gfn-geforce-now.desktop gfn-settings.desktop gfn-uninstall.desktop; do
+    for f in gfn-geforce-now.desktop gfn-settings.desktop; do
         if [ -f "$APPS/$f" ] && [ ! -f "/usr/share/applications/$f" ] && cp -f "$APPS/$f" "/usr/share/applications/$f" 2>/dev/null; then
             chmod 755 "/usr/share/applications/$f"; restored=$((restored+1))
         fi

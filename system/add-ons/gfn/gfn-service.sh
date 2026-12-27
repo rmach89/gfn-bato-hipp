@@ -20,7 +20,7 @@ SYSAPPS="${GFN_SYSAPPS:-/usr/share/applications}"
 MENUS="${GFN_MENUS:-/userdata/system/.cache/menus}"
 LOG="${GFN_BOOT_LOG:-/userdata/system/logs/gfn-install.log}"
 SYSTEM_AREA="${GFN_SYSTEM_AREA:-/usr/}"
-SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop gfn-uninstall.desktop"
+SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop"
 
 # each (link, file it points to): the shortcuts, then the theme pictures the installer placed
 pairs() {

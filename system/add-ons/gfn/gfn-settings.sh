@@ -92,6 +92,7 @@ while true; do
   11  Show Settings in the game list:  $([ "$sil" = false ] && echo off || echo on)
   12  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
   13  Sign out of GeForce NOW
+  14  Uninstall GeForce NOW (asks what to keep first)
    q  Quit
 MENU
     read -r -p " Choose: " c
@@ -142,6 +143,13 @@ MENU
         13)
             read -r -p "   Sign out of GeForce NOW on this machine? [y/N] " a
             case "$a" in y|Y) rm -rf "$FILES/app-profile"; echo "   Signed out." ; sleep 1 ;; esac
+            ;;
+        14)
+            # the uninstaller asks its own questions here; once it's done
+            # there's nothing left to set
+            bash "$FILES/uninstall.sh"
+            [ -f "$FILES/Launch-GeForceNOW.sh" ] || { echo; read -r -p "Press Enter to close. " _; exit 0; }
+            read -r -p "Press Enter to go back. " _
             ;;
         q|Q) exit 0 ;;
     esac

@@ -151,7 +151,7 @@ class App:
         self.update_new = app_new or eng_new
         self.dirty = True
 
-    def run_task(self, title, cmd, after=None):
+    def run_task(self, title, cmd, after=None, env=None):
         self.task = {"title": title, "lines": [], "done": False, "ok": None, "start": time.time()}
         self.screen = "task"
         self.dirty = True
@@ -159,7 +159,7 @@ class App:
         def go():
             try:
                 p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                     stdin=subprocess.DEVNULL, errors="replace")
+                                     stdin=subprocess.DEVNULL, errors="replace", env=env)
                 for line in p.stdout:
                     line = line.rstrip()
                     if line:
@@ -252,6 +252,9 @@ class App:
             Item("Sign out of GeForce NOW", "Press A again to sign out" if time.time() - self.signout_at < 5 else None,
                  "Forgets your NVIDIA sign-in on this machine. You sign in again the next time GeForce NOW opens.",
                  self.sign_out, "action"),
+            Item("Uninstall GeForce NOW", None,
+                 "Removes GeForce NOW from EmulationStation. You choose what to keep first.",
+                 self.open_uninstall, "choose"),
         ]
         out += [
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
@@ -321,6 +324,36 @@ class App:
 
     def close(self):
         self.quit = True
+
+    # --- uninstalling: the uninstaller's questions as On/Off rows ---
+    def uninstall_rows(self):
+        rows = [("app", "Keep your NVIDIA sign-in and the app's engine",
+                 "So a reinstall needs no sign-in or download. Off frees about 300 MB.")]
+        es = "/userdata/system/configs/emulationstation/scripts"
+        if os.path.exists(es + "/system-selected/launchsingle-arm.sh") or os.path.exists(es + "/game-selected/launchsingle-launch.sh"):
+            rows.append(("launchsingle", "Keep Launch Single Game",
+                         "Opens a system's only game straight away, for your other systems too."))
+        rows.append(("settings", "Keep the add-on's settings",
+                     "config.json, so a reinstall keeps your choices."))
+        return rows + [("go", "Uninstall now", "GeForce NOW is removed, then Settings closes."),
+                       ("cancel", "Cancel", "Back to Settings; nothing is changed.")]
+
+    def open_uninstall(self):
+        self.un_keep = {"app": True, "launchsingle": True, "settings": True}
+        self.un_sel = len(self.uninstall_rows()) - 1   # starts on Cancel
+        self.screen = "uninstall"
+
+    def uninstall_do(self, what):
+        if what == "cancel":
+            self.screen = "main"
+        elif what == "go":
+            env = dict(os.environ, GFN_KEEP_APP="yes" if self.un_keep["app"] else "no",
+                       GFN_KEEP_LAUNCHSINGLE="yes" if self.un_keep["launchsingle"] else "no",
+                       GFN_KEEP_SETTINGS="yes" if self.un_keep["settings"] else "no")
+            self._quit_after = True
+            self.run_task("Uninstalling GeForce NOW", ["bash", os.path.join(FILES, "uninstall.sh"), "--from-settings"], env=env)
+        else:
+            self.un_keep[what] = not self.un_keep[what]
 
     # --- the SteamGridDB key: typed on a keyboard or picked on screen ---
     KEYS = ["1234567890", "abcdefghij", "klmnopqrst", "uvwxyz"]
@@ -416,8 +449,21 @@ class App:
                 self.screen = "main"
             row = rows[self.key_row]
             self.key_col = min(max(self.key_col, 0), len(row) - 1) if b in ("up", "down") else self.key_col % len(row)
+        elif self.screen == "uninstall":
+            rows = self.uninstall_rows()
+            if b == "up":
+                self.un_sel = (self.un_sel - 1) % len(rows)
+            elif b == "down":
+                self.un_sel = (self.un_sel + 1) % len(rows)
+            elif b == "ok" or (b in ("left", "right") and rows[self.un_sel][0] not in ("go", "cancel")):
+                self.uninstall_do(rows[self.un_sel][0])
+            elif b == "back":
+                self.screen = "main"
         elif self.screen == "task":
             if self.task and self.task["done"] and b in ("ok", "back"):
+                if getattr(self, "_quit_after", False):   # uninstalled: nothing left to set
+                    self.close()
+                    return
                 self.screen = "main"
                 if getattr(self, "_then_update", False):
                     self._then_update = False
@@ -534,6 +580,8 @@ class App:
             if self.screen == "choose":
                 self.draw_choose(im)
                 d = ImageDraw.Draw(im)
+            elif self.screen == "uninstall":
+                self.draw_uninstall(im)
             elif self.screen == "key":
                 self.draw_key(im)
             elif self.screen == "task":
@@ -603,6 +651,30 @@ class App:
             d.text((x0 + self.u(112), y + round(self.u(52) * k)), self.fit(d, help_, self.font(round(self.u(22) * k)), w - self.u(160)),
                    font=self.font(round(self.u(22) * k)), fill=DIM)
         d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Choose (the list updates)      B  Back",
+               font=self.font(self.u(24)), fill=DIM)
+
+    def draw_uninstall(self, im):
+        rows = self.uninstall_rows()
+        row = self.u(96)
+        w, h = self.u(1100), self.u(150) + len(rows) * row + self.u(90)
+        d, x0, y0 = self.panel(im, w, h)
+        d.text((x0 + self.u(50), y0 + self.u(46)), "Uninstall GeForce NOW", font=self.font(self.u(40), True), fill=TEXT)
+        d.text((x0 + self.u(50), y0 + self.u(100)), "Choose what to keep, then Uninstall now.", font=self.font(self.u(24)), fill=DIM)
+        for i, (k, name, help_) in enumerate(rows):
+            y = y0 + self.u(150) + i * row
+            sel = i == self.un_sel
+            if sel:
+                d.rounded_rectangle((x0 + self.u(30), y, x0 + w - self.u(30), y + row - self.u(10)), radius=self.u(10),
+                                    fill=(70, 26, 20) if k == "go" else (34, 48, 18))
+            name_col = (235, 120, 100) if k == "go" else TEXT
+            d.text((x0 + self.u(60), y + self.u(12)), name, font=self.font(self.u(32), True), fill=name_col)
+            d.text((x0 + self.u(60), y + self.u(52)), self.fit(d, help_, self.font(self.u(22)), w - self.u(300)),
+                   font=self.font(self.u(22)), fill=DIM)
+            if k not in ("go", "cancel"):
+                keep = self.un_keep.get(k, True)
+                d.text((x0 + w - self.u(60), y + (row - self.u(10)) // 2), "On" if keep else "Off",
+                       font=self.font(self.u(30), True), fill=GREEN if keep else DIM, anchor="rm")
+        d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Change / choose      B  Back",
                font=self.font(self.u(24)), fill=DIM)
 
     def draw_key(self, im):
@@ -824,6 +896,9 @@ def shots(outdir, size=(1920, 1080)):
     a.screen = "main"
     a.open_key(); a.key_text = "3f9c2a71e0b84d"; a.key_row, a.key_col = 1, 3
     a.draw().save(os.path.join(outdir, "6-key.png"))
+    a.screen = "main"
+    a.open_uninstall(); a.un_keep["settings"] = False; a.un_sel = 0
+    a.draw().save(os.path.join(outdir, "7-uninstall.png"))
     a.screen = "main"
     a.open_log()
     a.draw().save(os.path.join(outdir, "5-log.png"))

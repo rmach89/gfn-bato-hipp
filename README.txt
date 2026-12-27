@@ -66,6 +66,7 @@ Until 2.0 the add-on used NVIDIA's Flatpak app for Linux instead. Its menus were
 ![The controller highlight and on-screen keyboard (on the add-on's test page, a stand-in for GeForce NOW)](docs/images/6-app-keyboard.png)
 ![GeForce NOW Settings: a fullscreen menu for the controller and the keyboard](docs/images/9-settings.png)
 ![Settings: which games are listed](docs/images/9b-settings-game-list.png)
+![Settings: uninstalling, choosing what to keep](docs/images/9c-settings-uninstall.png)
 ![A cover's platform banner and a spine scan's top, replaced by the GeForce NOW header](docs/images/8-banner-and-spine.jpg)
 
 ## What you need
@@ -82,7 +83,7 @@ Everything goes in `/userdata`: nothing is put in HippOS's system area, so its u
 
 - **Carousel logo:** HippOS's main theme (es-theme-hippos) ships the GeForce NOW logo itself, and the add-on never touches it. HippOS's other built-in themes (es-theme-hippos-minimal) show each system's logo in one colour, tinted to match the theme: the add-on gives them a one-colour GeForce NOW logo, placed with HippOS's password-free `sudo` and put back after HippOS updates. Themes in `/userdata/themes` get the logo too. A logo HippOS ships is never replaced or removed, not even by the uninstaller.
 - **Service:** the `gfn` service is added through `hippos-services` (EmulationStation → Services). HippOS doesn't start services at boot, so the carousel logo is put back by an EmulationStation start script (a link to the add-on's own script) instead.
-- **Start menu:** HippOS has no F1 menu. GeForce NOW, GeForce NOW Settings and GeForce NOW Uninstaller go in the desktop's Start menu.
+- **Start menu:** HippOS has no F1 menu. GeForce NOW and GeForce NOW Settings go in the desktop's Start menu.
 - **Controller hotkeys:** HippOS's combos (Select + Start → Esc and so on) are switched off while GeForce NOW is open, so they don't reach the game; they're back when it closes.
 - **View + Menu exit:** the app watches for it itself. A backup watcher reads the controllers directly, which needs your user in the `input` group; if it isn't, `gfn.log` says so.
 - **Questions:** the installer asks nothing on HippOS (Launch Single Game stays off; `GFN_SINGLE_LAUNCH=yes` adds it).
@@ -97,7 +98,7 @@ GeForce NOW isn't in BUA's app menu yet: install it with the command under [Inst
 - **BUA's libraries stay out of the app:** the engine needs one printing library Batocera doesn't have. If BUA has a copy for your machine, the app borrows only that file. Otherwise it uses its own do-nothing stand-in. BUA's other shared libraries (its own Wayland, GTK and video-decoding files) are never loaded in front of Batocera's, so they can't break the picture or hardware decoding.
 - **BUA Doctor leaves it alone:** the add-on's service, F1 shortcuts and system file all point at files that exist, so BUA Doctor's clean-ups don't flag them. If the add-on's folder is ever deleted by hand, BUA Doctor's "removed add-on" fixes tidy up what's left.
 - **Batocera 44 (Wayland):** the app opens full screen by itself, so it needs no BUA window rule.
-- **Installed from BUA, BUA removes it:** there's no GeForce NOW Uninstaller shortcut; uninstall it from BUA instead. The add-on remembers this, so its own updates don't bring the shortcut back.
+- **Installed from BUA, BUA removes it:** uninstall it from BUA (GeForce NOW Settings > Uninstall GeForce NOW works too).
 - **Follows BUA's add-on rules:** it passes BUA's automatic checks. When custom.sh is needed (old Batocera without services), the add-on only adds its own line and never rewrites the file. The uninstaller removes everything the installer added. When run from BUA's app, the uninstaller asks its questions there, takes BUA's no-questions uninstall (`--ignore-warning`), and tells BUA when you said No. Ready to list as: install `curl -L https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`, uninstall `curl -Ls https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/system/add-ons/gfn/uninstall.sh | bash`, category Game Utilities.
 - **Amazon Luna and Greenlight from BUA** are separate apps (Chrome and an AppImage). They don't share an engine with GeForce NOW, and they don't interfere with it.
 
@@ -187,7 +188,9 @@ Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-bato-hipp/iss
 
 ## Uninstall
 
-F1 → Applications → **GeForce NOW Uninstaller** (on HippOS, Start menu → **GeForce NOW Uninstaller**), or `bash /userdata/system/add-ons/gfn/uninstall.sh`. It asks whether to also remove the app's engine and your NVIDIA sign-in on this machine (and NVIDIA's Flatpak app, if 1.x left it), Launch Single Game and the settings. `--all` removes everything without asking.
+GeForce NOW Settings → **Uninstall GeForce NOW**. It shows what to keep before anything is removed: your NVIDIA sign-in and the app's engine, Launch Single Game, and the add-on's settings. It starts on Cancel. There's no Uninstaller shortcut in F1 → Applications (or HippOS's Start menu): it's in Settings instead. Installed from BUA? Uninstall it from BUA.
+
+From a terminal: `bash /userdata/system/add-ons/gfn/uninstall.sh` asks the same questions (and offers to remove NVIDIA's Flatpak app, if 1.x left it). `--all` removes everything without asking.
 
 ## Credits
 

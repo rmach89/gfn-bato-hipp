@@ -62,7 +62,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-uninstall-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js app/package.json lib/x64/libcups.so.2 lib/arm64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js app/package.json lib/x64/libcups.so.2 lib/arm64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -75,10 +75,10 @@ mkdir -p "$ES" "$ROMS/images" "$FILES/covers" || { echo "Install failed: could n
 [ -f "$FILES/covers/README.txt" ] || printf "Your own covers for GeForce NOW's game list.\nPut a picture here named after the game (Caliber.png) or its GeForce NOW ID (100200011.jpg),\nthen Settings > Update the game list now. It's used before any other cover.\n" > "$FILES/covers/README.txt"
 
 # strip any Windows line endings picked up while copying, then set permissions
-for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Uninstall-From-Menu.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do
+for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do
     tr -d '\r' < "$FILES/$f" > "$FILES/$f.tmp" && mv "$FILES/$f.tmp" "$FILES/$f"
 done
-chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Exit-Watcher.py" "$FILES/Build-Runtime.py" "$FILES/gfn-update.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Uninstall-From-Menu.sh" "$FILES/Sync-GameList.py"
+chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Exit-Watcher.py" "$FILES/Build-Runtime.py" "$FILES/gfn-update.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Sync-GameList.py"
 
 # --- Launch Single Game (optional: install.sh asks; GFN_SINGLE_LAUNCH=yes/no) ---
 # Two EmulationStation event scripts: when you pick a system that holds
@@ -212,6 +212,8 @@ theme_put() {   # theme_put <source file> <destination>
 # older versions also put a second logo in themes under another name: put
 # back what the theme had there (or remove it), and drop the old copy
 rm -f "$FILES/greenlight.png"
+# the Uninstaller shortcut's files (uninstalling is in Settings since 2.0.28)
+rm -f "$FILES/Uninstall-From-Menu.sh" "$FILES/gfn-uninstall-icon.png"
 if [ -f "$FILES/theme-installed.txt" ] && grep -q '/greenlight\.png$' "$FILES/theme-installed.txt"; then
     grep '/greenlight\.png$' "$FILES/theme-installed.txt" | while IFS= read -r dest; do
         if [ -e "$FILES/theme-backups$dest" ]; then cp -af "$FILES/theme-backups$dest" "$dest" 2>/dev/null; rm -f "$FILES/theme-backups$dest"
@@ -499,19 +501,17 @@ UNINSTALL_EOF
 chmod +x "$FILES/Uninstall-GeForceNOW.sh"
 
 # --- F1 > Applications shortcuts ---
-# Installed from Batocera Unofficial Add-ons (BUA): BUA's own Uninstall
-# removes GeForce NOW, so there's no Uninstaller shortcut. Remembered, so
-# the add-on's own updates (which don't run from BUA) keep it that way.
+# GeForce NOW and GeForce NOW Settings. Uninstalling is in Settings
+# (Uninstall GeForce NOW), so there's no Uninstaller shortcut; one an
+# earlier version added goes.
+# Installed from Batocera Unofficial Add-ons (BUA): remembered, so the
+# closing message points to BUA's Uninstall.
 [ -n "$GFN_FROM_BUA" ] && : > "$FILES/installed-from-bua"
 FROM_BUA=
 [ -f "$FILES/installed-from-bua" ] && FROM_BUA=1
 SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop"
-[ -n "$FROM_BUA" ] || SHORTCUTS="$SHORTCUTS gfn-uninstall.desktop"
-if [ -n "$FROM_BUA" ]; then
-    SHORTCUT_NAMES='"GeForce NOW" and "GeForce NOW Settings"'
-else
-    SHORTCUT_NAMES='"GeForce NOW", "GeForce NOW Settings" and "GeForce NOW Uninstaller"'
-fi
+SHORTCUT_NAMES='"GeForce NOW" and "GeForce NOW Settings"'
+rm -f "$APPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$DESK_APPS/gfn-uninstall.desktop" 2>/dev/null
 mkdir -p "$APPS"
 cat > "$APPS/gfn-geforce-now.desktop" <<DESKTOP_EOF
 [Desktop Entry]
@@ -524,17 +524,6 @@ Icon=$FILES/gfn-icon.png
 Terminal=false
 Categories=Game;batocera.linux;
 DESKTOP_EOF
-cat > "$APPS/gfn-uninstall.desktop" <<DESKTOP_EOF
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=GeForce NOW Uninstaller
-Comment=Remove GeForce NOW (asks first)
-Exec=/bin/bash $FILES/Uninstall-From-Menu.sh
-Icon=$FILES/gfn-uninstall-icon.png
-Terminal=false
-Categories=Utility;batocera.linux;
-DESKTOP_EOF
 cat > "$APPS/gfn-settings.desktop" <<DESKTOP_EOF
 [Desktop Entry]
 Version=1.0
@@ -546,10 +535,6 @@ Icon=$FILES/gfn-settings-icon.png
 Terminal=false
 Categories=Utility;batocera.linux;
 DESKTOP_EOF
-if [ -n "$FROM_BUA" ]; then
-    rm -f "$APPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$DESK_APPS/gfn-uninstall.desktop" 2>/dev/null
-    echo "Installed from BUA: remove GeForce NOW from BUA (no Uninstaller shortcut)."
-fi
 for f in $SHORTCUTS; do chmod 755 "$APPS/$f"; done
 if [ "$OS" = hippos ]; then
     # HippOS's desktop has a Start menu that reads the user's own folder:
@@ -634,8 +619,7 @@ if [ "$OS" = hippos ] && [ "$(id -u)" = 0 ]; then
 fi
 echo "Installed. Restart EmulationStation to see GeForce NOW in the carousel."
 if [ -n "$FROM_BUA" ]; then echo "To remove it later: uninstall GeForce NOW from BUA,"
-elif [ "$OS" = hippos ]; then echo "To remove it later: Start menu > GeForce NOW Uninstaller,"
-else echo "To remove it later: F1 > Applications > GeForce NOW Uninstaller,"; fi
+else echo "To remove it later: GeForce NOW Settings > Uninstall GeForce NOW,"; fi
 echo "or run: bash /userdata/system/add-ons/gfn/uninstall.sh"
 
 # refresh lists (best effort)

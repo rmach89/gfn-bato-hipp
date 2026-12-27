@@ -6,8 +6,9 @@
 # engine (and your NVIDIA sign-in), and whether to keep the settings for a
 # reinstall. --all (or BUA's --ignore-warning) removes everything without
 # asking.
-# The "GeForce NOW Uninstaller" shortcut in F1 > Applications runs this in
-# a terminal window with --from-menu (waits for Enter at the end).
+# GeForce NOW Settings > Uninstall GeForce NOW runs this with
+# --from-settings: its answers come from the Settings screen, in
+# GFN_KEEP_APP, GFN_KEEP_LAUNCHSINGLE and GFN_KEEP_SETTINGS (yes or no).
 # This file lives in the folder it may delete, so it's read whole first.
 {
 USERDATA=/userdata
@@ -16,6 +17,7 @@ ES=$USERDATA/system/configs/emulationstation
 LOGDIR=$USERDATA/system/logs
 ALL=0
 FROM_MENU=0
+FROM_SETTINGS=0
 for arg in "$@"; do
     case "$arg" in
         # --ignore-warning: how Batocera Unofficial Add-ons (BUA) asks for an
@@ -23,6 +25,7 @@ for arg in "$@"; do
         # in its app)
         --all|--ignore-warning) ALL=1 ;;
         --from-menu) FROM_MENU=1 ;;
+        --from-settings) FROM_SETTINGS=1 ;;
     esac
 done
 
@@ -53,7 +56,7 @@ if [ "$ALL" != 1 ]; then
     echo
     # (a "no" from BUA's app ends with an error, so BUA keeps GeForce NOW on
     # its list of installed apps)
-    yes_no "You are about to remove GeForce NOW from EmulationStation. Are you sure?" n || { say "Nothing was changed."; if [ -n "$BUA" ]; then finish 1; else finish 0; fi; }
+    [ "$FROM_SETTINGS" = 1 ] || yes_no "You are about to remove GeForce NOW from EmulationStation. Are you sure?" n || { say "Nothing was changed."; if [ -n "$BUA" ]; then finish 1; else finish 0; fi; }
 fi
 
 # Launch Single Game (came with this package): keep it for other systems?
@@ -61,6 +64,8 @@ launchsingle=keep
 if [ -f "$ES/scripts/system-selected/launchsingle-arm.sh" ] || [ -f "$ES/scripts/game-selected/launchsingle-launch.sh" ]; then
     if [ "$ALL" = 1 ]; then
         launchsingle=remove
+    elif [ "$FROM_SETTINGS" = 1 ]; then
+        [ "${GFN_KEEP_LAUNCHSINGLE:-yes}" = yes ] || launchsingle=remove
     else
         echo
         yes_no "Keep Launch Single Game (opens a system's only game straight away) for your other systems?" y || launchsingle=remove
@@ -74,6 +79,8 @@ command -v flatpak >/dev/null 2>&1 && flatpak info com.nvidia.geforcenow >/dev/n
 if [ -d "$FILES/runtime" ] || [ -d "$FILES/app-profile" ] || [ -n "$old_fp" ]; then
     if [ "$ALL" = 1 ]; then
         remove_app=yes
+    elif [ "$FROM_SETTINGS" = 1 ]; then
+        [ "${GFN_KEEP_APP:-yes}" = yes ] || remove_app=yes
     else
         echo
         yes_no "Also remove the app's engine (about 300 MB), your NVIDIA sign-in on this machine$old_fp?" n && remove_app=yes
@@ -97,6 +104,8 @@ if [ -d "$FILES" ]; then
     keep=y
     if [ "$ALL" = 1 ]; then
         keep=n
+    elif [ "$FROM_SETTINGS" = 1 ]; then
+        [ "${GFN_KEEP_SETTINGS:-yes}" = yes ] || keep=n
     else
         echo
         yes_no "Keep the add-on's settings (config.json) for a later reinstall?" y || keep=n
