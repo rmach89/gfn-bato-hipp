@@ -87,6 +87,16 @@ def list_label(v):
 
 
 # ---------- the menu ----------
+# the groups down the left, and which settings each one holds (by label)
+SECTION_LAYOUT = [
+    ("Game list", ["Game list in EmulationStation", "Update the game list now", "3D game boxes",
+                   "SteamGridDB key (more game art)", "Show Settings in the game list"]),
+    ("Streaming", ["Stream resolution", "Frame rate", "Graphics acceleration"]),
+    ("Controller", ["Controller in GeForce NOW's menus", "Close the app with View + Menu", "Add games with LB + RB + LT + RT"]),
+    ("Add-on", ["Updates (add-on and engine)", "Show the last launch's log", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
+]
+
+
 class Item:
     def __init__(self, label, value=None, help="", action=None, kind="action"):
         self.label, self.value, self.help, self.action, self.kind = label, value, help, action, kind
@@ -97,7 +107,9 @@ class App:
 
     def __init__(self, size):
         self.W, self.H = size
-        self.sel = 0
+        self.sel = 0                  # the setting chosen within the group
+        self.section = 0              # the group chosen (the last one down the left is Close Settings)
+        self.focus = "sections"       # sections (the left) | items (the right)
         self.screen = "main"          # main | choose | task | log
         self.choose_sel = 0
         self.task = None              # {"title", "lines", "done", "ok"}
@@ -207,7 +219,15 @@ class App:
         self.run_task("Updating the game list", ["python3", sync, mode], after=summary)
 
     # --- the main menu's items, as things are now ---
+    def sections(self):
+        by = {it.label: it for it in self.all_items()}
+        return [(name, [by[l] for l in labels if l in by]) for name, labels in SECTION_LAYOUT]
+
     def items(self):
+        """The chosen group's settings."""
+        return self.sections()[self.section][1] if self.section < len(SECTION_LAYOUT) else []
+
+    def all_items(self):
         c = cfg()
         gl = str(c.get("game_list", "library"))
         out = [
@@ -259,7 +279,6 @@ class App:
         out += [
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
                  self.open_log, "action"),
-            Item("Close Settings", None, "Back to EmulationStation.", self.close, "action"),
         ]
         return out
 
@@ -404,19 +423,35 @@ class App:
     # --- buttons: up, down, left, right, ok, back ---
     def press(self, b):
         self.dirty = True
-        if self.screen == "main":
-            n = len(self.items())
+        if self.screen == "main" and self.focus == "sections":
+            n = len(SECTION_LAYOUT) + 1          # the groups, then Close Settings
+            if b == "up":
+                self.section = (self.section - 1) % n
+            elif b == "down":
+                self.section = (self.section + 1) % n
+            elif b in ("ok", "right"):
+                if self.section == len(SECTION_LAYOUT):
+                    self.close()
+                else:
+                    self.focus, self.sel = "items", 0
+            elif b == "back":
+                self.close()
+        elif self.screen == "main":
+            items = self.items()
+            n = len(items)
             if b == "up":
                 self.sel = (self.sel - 1) % n
             elif b == "down":
                 self.sel = (self.sel + 1) % n
-            elif b in ("ok", "right", "left") :
-                it = self.items()[self.sel]
+            elif b in ("ok", "right", "left"):
+                it = items[min(self.sel, n - 1)]
                 self.last_dir = b
-                if b == "ok" or it.kind in ("toggle", "choose"):
+                if b == "left" and it.kind == "action":
+                    self.focus = "sections"       # left on a plain action: back to the groups
+                elif b == "ok" or it.kind in ("toggle", "choose"):
                     it.action()
             elif b == "back":
-                self.close()
+                self.focus = "sections"
         elif self.screen == "choose":
             if b == "up":
                 self.choose_sel = (self.choose_sel - 1) % len(LIST_CHOICES)
@@ -529,6 +564,22 @@ class App:
     def text_w(self, d, s, f):
         return d.textlength(s, font=f)
 
+    def wrap(self, d, s, f, w, lines=2):
+        """s in up to `lines` lines of width w (the last one cut with … if it must be)."""
+        out, cur = [], ""
+        for word in s.split():
+            nxt = (cur + " " + word) if cur else word
+            if self.text_w(d, nxt, f) <= w or not cur:
+                cur = nxt
+            else:
+                out.append(cur)
+                cur = word
+        if cur:
+            out.append(cur)
+        if len(out) > lines:
+            out = out[:lines - 1] + [self.fit(d, " ".join(out[lines - 1:]), f, w)]
+        return out
+
     def fit(self, d, s, f, w):
         if self.text_w(d, s, f) <= w:
             return s
@@ -547,9 +598,6 @@ class App:
             x = x0 + self.u(420)
         d.line((x, y0 + self.u(8), x, y0 + self.u(78)), fill=(60, 66, 54), width=self.u(2))
         d.text((x + self.u(30), y0 + self.u(14)), subtitle, font=self.font(self.u(50), True), fill=TEXT)
-        v = f"add-on v{cfg().get('version', '?')}"
-        f = self.font(self.u(24))
-        d.text((self.W - self.u(90) - self.text_w(d, v, f), y0 + self.u(30)), v, font=f, fill=DIM)
 
     def button_hint(self, d, x, y, letter, words, colour):
         r = self.u(20)
@@ -566,7 +614,7 @@ class App:
         x = self.u(90)
         for letter, words, colour in hints:
             x = self.button_hint(d, x, y, letter, words, colour)
-        kb = "Keyboard: ↑ ↓  Enter  Esc"
+        kb = "Keyboard: arrows  Enter  Esc"
         f = self.font(self.u(24))
         d.text((self.W - self.u(90) - self.text_w(d, kb, f), y + self.u(20)), kb, font=f, fill=DIM, anchor="lm")
 
@@ -591,38 +639,99 @@ class App:
                 self.draw_task(im)
         return im
 
+    def section_note(self, name, items):
+        """A short line under a group's name: where things stand."""
+        by = {it.label: it.value for it in items}
+        if name == "Game list":
+            return by.get("Game list in EmulationStation") or ""
+        if name == "Streaming":
+            res = str(by.get("Stream resolution", "")).split(" (")[0]
+            fps = str(by.get("Frame rate", ""))
+            return f"{res} · {fps} fps" if fps[:1].isdigit() else f"{res} · {fps}"
+        if name == "Controller":
+            return "On" if str(by.get("Controller in GeForce NOW's menus", "")).startswith("On") else "NVIDIA's own"
+        if name == "Add-on":
+            return by.get("Updates (add-on and engine)") or ""
+        return ""
+
+    @staticmethod
+    def value_colour(it):
+        v = it.value or ""
+        return GREEN if v.startswith("On") or (it.kind == "choose" and v != "Not set") \
+            or v.endswith("available") or v.startswith("New engine") else DIM
+
     def draw_main(self, im, d):
         self.header(im, d)
         f_status = self.font(self.u(26))
         d.text((self.u(90), self.u(176)), self.fit(d, self.app_status, f_status, self.W - self.u(180)),
                font=f_status, fill=DIM)
-        items = self.items()
-        self.sel = min(self.sel, len(items) - 1)
-        top, left, right = self.u(236), self.u(90), self.W - self.u(90)
-        help_h = self.u(120)
-        row = min(self.u(76), (self.H - top - self.u(130) - help_h) // max(1, len(items)))
-        fl, fv = self.font(min(self.u(34), round(row * 0.46))), self.font(min(self.u(32), round(row * 0.44)), True)
-        for i, it in enumerate(items):
-            y = top + i * row
-            sel = i == self.sel and self.screen == "main"
-            if sel:
-                d.rounded_rectangle((left, y + self.u(4), right, y + row - self.u(4)), radius=self.u(10), fill=(34, 48, 18))
-                d.rounded_rectangle((left, y + self.u(4), left + self.u(8), y + row - self.u(4)), radius=self.u(4), fill=GREEN)
-            d.text((left + self.u(34), y + row // 2), it.label, font=fl, fill=TEXT if sel or True else DIM, anchor="lm")
-            if it.value is not None:
-                col = GREEN if it.value.startswith("On") or (it.kind == "choose" and it.value != "Not set") \
-                    or it.value.endswith("available") or it.value.startswith("New engine") else DIM
-                val = it.value + ("   ›" if it.kind == "choose" else "")
-                d.text((right - self.u(34), y + row // 2), val, font=fv, fill=col, anchor="rm")
-            elif it.kind == "action" and sel:
-                d.text((right - self.u(34), y + row // 2), "›", font=fv, fill=GREEN, anchor="rm")
-        # what the chosen item does
-        it = items[self.sel]
-        y = top + len(items) * row + self.u(26)
-        d.text((left + self.u(34), y), self.fit(d, it.help, self.font(self.u(26)), right - left - self.u(68)),
-               font=self.font(self.u(26)), fill=DIM)
-        word = "Change" if it.kind in ("toggle", "choose") else "Select"
-        self.footer(d, [("A", word, GREEN), ("B", "Close", (200, 70, 60))])
+        groups = self.sections()
+        on_left = self.focus == "sections" and self.screen == "main"
+        top = self.u(250)
+        # --- the groups, down the left ---
+        lx0, lx1 = self.u(90), self.u(520)
+        row = self.u(100)
+        entries = [(name, self.section_note(name, its)) for name, its in groups] + [("Close Settings", "Back to EmulationStation")]
+        for i, (name, note) in enumerate(entries):
+            y = top + i * row + (self.u(24) if i == len(groups) else 0)   # Close Settings a little apart
+            chosen = i == self.section
+            if chosen and on_left:
+                d.rounded_rectangle((lx0, y, lx1, y + row - self.u(12)), radius=self.u(12), fill=GREEN)
+            elif chosen:
+                d.rounded_rectangle((lx0, y, lx1, y + row - self.u(12)), radius=self.u(12), fill=(34, 48, 18))
+                d.rounded_rectangle((lx0, y, lx0 + self.u(8), y + row - self.u(12)), radius=self.u(4), fill=GREEN)
+            ink = BG if chosen and on_left else TEXT
+            d.text((lx0 + self.u(30), y + self.u(14)), name, font=self.font(self.u(34), True), fill=ink)
+            if note:
+                nc = (BG if chosen and on_left else GREEN if note.endswith("available") or note.startswith("New engine") else DIM)
+                d.text((lx0 + self.u(30), y + self.u(56)), self.fit(d, note, self.font(self.u(22)), lx1 - lx0 - self.u(50)),
+                       font=self.font(self.u(22)), fill=nc)
+        d.line((lx1 + self.u(40), top, lx1 + self.u(40), self.H - self.u(140)), fill=(40, 46, 34), width=self.u(2))
+        # --- the chosen group's settings, on the right ---
+        rx0 = lx1 + self.u(80)
+        rx1 = min(self.W - self.u(90), rx0 + self.u(1180))
+        if self.section < len(groups):
+            name, items = groups[self.section]
+            self.sel = min(self.sel, len(items) - 1)
+            d.text((rx0, top + self.u(2)), name, font=self.font(self.u(40), True), fill=TEXT)
+            irow = self.u(118)
+            fl, fh, fv = self.font(self.u(32), True), self.font(self.u(22)), self.font(self.u(30), True)
+            for i, it in enumerate(items):
+                y = top + self.u(74) + i * irow
+                sel = i == self.sel and self.focus == "items" and self.screen == "main"
+                if sel:
+                    d.rounded_rectangle((rx0 - self.u(24), y, rx1, y + irow - self.u(12)), radius=self.u(12), fill=(34, 48, 18))
+                    d.rounded_rectangle((rx0 - self.u(24), y, rx0 - self.u(16), y + irow - self.u(12)), radius=self.u(4), fill=GREEN)
+                ink = TEXT if (sel or on_left or self.focus == "items") else DIM
+                val_w = 0
+                if it.value is not None:
+                    val = it.value + ("  ›" if it.kind == "choose" else "")
+                    val_w = self.text_w(d, val, fv)
+                    d.text((rx1 - self.u(30), y + self.u(32)), val, font=fv, fill=self.value_colour(it), anchor="rm")
+                elif it.kind == "action" and sel:
+                    d.text((rx1 - self.u(30), y + self.u(32)), "›", font=fv, fill=GREEN, anchor="rm")
+                # the name beside its value: a little smaller on a narrow screen, cut only as a last resort
+                room = rx1 - rx0 - self.u(40) - (val_w + self.u(30) if val_w else 0)
+                f_name, size = fl, self.u(32)
+                while self.text_w(d, it.label, f_name) > room and size > self.u(24):
+                    size -= 1
+                    f_name = self.font(size, True)
+                d.text((rx0 + self.u(10), y + self.u(14) + (self.u(32) - size) // 2), self.fit(d, it.label, f_name, room),
+                       font=f_name, fill=ink)
+                for j, line in enumerate(self.wrap(d, it.help, fh, rx1 - rx0 - self.u(60))):
+                    d.text((rx0 + self.u(10), y + self.u(54) + j * self.u(28)), line, font=fh, fill=DIM)
+        else:
+            d.text((rx0, top + self.u(2)), "Close Settings", font=self.font(self.u(40), True), fill=TEXT)
+            d.text((rx0, top + self.u(74)), "Back to EmulationStation. Your changes are already saved.",
+                   font=self.font(self.u(26)), fill=DIM)
+        if on_left:
+            hints = [("A", "Close" if self.section == len(groups) else "Open", GREEN), ("B", "Close Settings", (200, 70, 60))]
+        else:
+            its = self.items()
+            it = its[self.sel] if its else None
+            word = "Change" if it and it.kind in ("toggle", "choose") else "Select"
+            hints = [("A", word, GREEN), ("B", "Back", (200, 70, 60))]
+        self.footer(d, hints)
 
     def panel(self, im, w, h):
         shade = Image.new("RGBA", im.size, (0, 0, 0, 170))
@@ -885,10 +994,10 @@ def shots(outdir, size=(1920, 1080)):
     a.app_status = f"GeForce NOW add-on {cfg().get('version', '')} · Electron v39.2.4"
     a.update_status = "Up to date"
     a.draw().save(os.path.join(outdir, "1-main.png"))
-    a.press("down"); a.press("down"); a.press("down")
+    a.press("down"); a.press("ok"); a.press("down")
     a.draw().save(os.path.join(outdir, "2-main-moved.png"))
-    a.sel = 0
-    a.press("ok")
+    a.focus, a.section, a.sel = "sections", 0, 0
+    a.press("ok"); a.press("ok")
     a.press("down")
     a.draw().save(os.path.join(outdir, "3-game-list.png"))
     a.screen = "main"
@@ -900,6 +1009,7 @@ def shots(outdir, size=(1920, 1080)):
     a.open_key(); a.key_text = "3f9c2a71e0b84d"; a.key_row, a.key_col = 1, 3
     a.draw().save(os.path.join(outdir, "6-key.png"))
     a.screen = "main"
+    a.focus, a.section, a.sel = "items", 3, 3
     a.open_uninstall(); a.un_keep["settings"] = False; a.un_sel = 0
     a.draw().save(os.path.join(outdir, "7-uninstall.png"))
     a.screen = "main"

@@ -2,6 +2,12 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.30
+
+- **Settings is organized into groups.** The long list is now four groups down the left: **Game list**, **Streaming**, **Controller** and **Add-on** (updates, the last launch's log, sign out, uninstall), with Close Settings below them. Each group's settings show on the right in a narrower column, so each value sits next to its name, and every setting's explanation is written under it. A short line under each group shows where things stand (the list you chose, the stream quality, "Up to date"). A opens a group, B goes back, and B on the groups closes Settings.
+- The add-on's version is shown once in the header, not twice.
+- On narrow (4:3) screens, long setting names get a little smaller instead of running into their values.
+
 ## 2.0.29
 
 - **Settings no longer freezes at the end of an update or other task.** If the task finished while the screen was being drawn, the screen could stop updating: the spinning ring froze and "Working…" stayed up after the work was done. The screen now always catches up, and it redraws at least once a second whatever happens.
