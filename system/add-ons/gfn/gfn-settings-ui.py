@@ -571,6 +571,9 @@ class App:
         d.text((self.W - self.u(90) - self.text_w(d, kb, f), y + self.u(20)), kb, font=f, fill=DIM, anchor="lm")
 
     def draw(self):
+        # cleared before drawing, not after: a change made while this frame
+        # is drawn (a task finishing) still gets a frame of its own
+        self.dirty = False
         im = self.background()
         d = ImageDraw.Draw(im)
         if self.screen == "log":
@@ -586,7 +589,6 @@ class App:
                 self.draw_key(im)
             elif self.screen == "task":
                 self.draw_task(im)
-        self.dirty = False
         return im
 
     def draw_main(self, im, d):
@@ -714,7 +716,8 @@ class App:
     def draw_task(self, im):
         w, h = self.u(1300), self.u(700)
         d, x0, y0 = self.panel(im, w, h)
-        t = self.task or {}
+        t = dict(self.task or {})   # one look at it, so a frame never shows both "working" and "done"
+        t["lines"] = list(t.get("lines", []))
         d.text((x0 + self.u(50), y0 + self.u(46)), t.get("title", ""), font=self.font(self.u(38), True), fill=TEXT)
         if not t.get("done"):
             # a turning ring of dots while it works, with how far it's got inside
@@ -934,6 +937,7 @@ def main():
     pygame.key.set_repeat(400, 90)
     clock = pygame.time.Clock()
     started = time.monotonic()
+    drawn = 0.0
     while not app.quit:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
@@ -958,7 +962,8 @@ def main():
                 app.press(b)
         if app.screen == "task" and not (app.task or {}).get("done"):
             app.dirty = True          # the turning dots
-        if app.dirty:
+        if app.dirty or time.monotonic() - drawn > 1:   # and once a second whatever happens
+            drawn = time.monotonic()
             im = app.draw()
             screen.blit(pygame.image.frombuffer(im.tobytes(), im.size, "RGB"), (0, 0))
             pygame.display.flip()

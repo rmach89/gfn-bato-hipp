@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.29
+
+- **Settings no longer freezes at the end of an update or other task.** If the task finished while the screen was being drawn, the screen could stop updating: the spinning ring froze and "Working…" stayed up after the work was done. The screen now always catches up, and it redraws at least once a second whatever happens.
+
 ## 2.0.28
 
 - **Uninstalling is in Settings now.** GeForce NOW Settings > **Uninstall GeForce NOW** shows what to keep (your NVIDIA sign-in and the app's engine, Launch Single Game, the add-on's settings), with Uninstall now and Cancel. It starts on Cancel, and Settings closes when it's done. The text-mode Settings has it too.
