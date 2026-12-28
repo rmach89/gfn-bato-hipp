@@ -308,8 +308,8 @@ class App:
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
                  self.open_log, "action"),
             Item("Report a problem", None,
-                 "Sends the developer a report on GitHub, with the logs attached (no sign-in details).",
-                 self.report_problem, "action"),
+                 "Your logs become an issue on the add-on's GitHub page. No GitHub account needed.",
+                 self.open_report, "choose"),
             Item("Save logs for help", getattr(self, "logs_status", None),
                  "Only saves the logs, settings and machine details (no sign-in details) as one zip in the share folder.",
                  self.save_logs, "action"),
@@ -317,23 +317,117 @@ class App:
         return out
 
     # --- actions ---
-    def report_problem(self):
-        # the logs are saved, then the GeForce NOW window opens a GitHub issue with
-        # them attached; Settings waits behind it (and ignores the controller)
-        script = r'''
-echo "Saving the logs (sign-in details are removed)..."
-zip="$(python3 "$0/gfn-support-logs.py" --issue)" || { echo "Couldn't save the logs."; exit 1; }
-echo "Saved $(basename "$zip") in the share folder."
-echo "Opening the report on GitHub in the GeForce NOW window."
-echo "Sign in to GitHub if it asks, write what happened, then press Submit."
-rm -f /tmp/gfn-report-result
-bash "$0/Launch-GeForceNOW.sh" --report "$zip"
-r="$(cat /tmp/gfn-report-result 2>/dev/null)"
-case "$r" in
-    sent*) echo "Sent: ${r#sent }"; echo "Thank you! The developer will reply there." ;;
-    *) echo "Not sent. The logs are still in the share folder as $(basename "$zip")."; exit 1 ;;
-esac'''
-        self.run_task("Report a problem", ["bash", "-c", script, FILES])
+    # --- Report a problem: the logs become an issue on GitHub, through the relay ---
+    # (gfn-report.py). Asked first whether the relay takes the add-on's logs;
+    # then a title and what happened, everything that will be sent to read, and
+    # only Send sends it.
+    def report_mod(self):
+        if not hasattr(self, "_report_mod"):
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("gfnreport", os.path.join(FILES, "gfn-report.py"))
+            self._report_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self._report_mod)
+        return self._report_mod
+
+    def open_report(self):
+        self.rep_fields = {"title": "", "what": ""}
+        self.rep_data, self.rep_msg, self.rep_issue = None, "", None
+        self.rep_sel, self.rep_top = 0, 0
+        self.rep_step = "checking"
+        self.screen = "report"
+        self.dirty = True
+
+        def go():
+            try:
+                ok = self.report_mod().ready()
+                self.rep_step = "form" if ok else "notready"
+                self.rep_msg = "" if ok else "Sending logs isn't set up yet. Please try again another day."
+            except Exception as e:
+                self.rep_step, self.rep_msg = "notready", str(e)
+            self.dirty = True
+        threading.Thread(target=go, daemon=True).start()
+
+    def report_rows(self):
+        return [("title", "Title", self.rep_fields["title"] or "A few words, for example: A game won't start"),
+                ("what", "What happened?", self.rep_fields["what"] or "What did you do, and in which game? You can leave this empty."),
+                ("next", "Next", "Collects the logs and shows everything that will be sent."),
+                ("cancel", "Cancel", "Back to Settings; nothing is sent.")]
+
+    def report_next(self):
+        if not self.rep_fields["title"]:
+            self.rep_msg = "Give it a short title."
+            self.rep_sel = 0
+            return
+        self.rep_step, self.rep_msg = "collecting", ""
+        self.dirty = True
+
+        def go():
+            try:
+                m = self.report_mod()
+                self.rep_data = m.message(self.rep_fields["title"], self.rep_fields["what"], m.collect())
+                self.rep_lines = m.preview(self.rep_data).split("\n")
+                self.rep_top, self.rep_step = 0, "review"
+            except Exception as e:
+                self.rep_step, self.rep_msg = "failed", f"Couldn't collect the logs ({e})."
+            self.dirty = True
+        threading.Thread(target=go, daemon=True).start()
+
+    def report_send(self):
+        self.rep_step = "sending"
+        self.dirty = True
+
+        def go():
+            try:
+                r = self.report_mod().send(self.rep_data)
+                self.rep_issue, self.rep_step = r, "sent"
+            except Exception as e:
+                self.rep_step, self.rep_msg = "failed", str(e)
+            self.dirty = True
+        threading.Thread(target=go, daemon=True).start()
+
+    def report_press(self, b):
+        st = self.rep_step
+        if st in ("checking", "collecting", "sending"):
+            return
+        if st in ("notready", "sent"):
+            if b in ("ok", "back"):
+                self.screen = "main"
+        elif st == "form":
+            rows = self.report_rows()
+            if b == "up":
+                self.rep_sel = (self.rep_sel - 1) % len(rows)
+            elif b == "down":
+                self.rep_sel = (self.rep_sel + 1) % len(rows)
+            elif b == "ok":
+                k = rows[self.rep_sel][0]
+                if k in ("title", "what"):
+                    self.rep_msg = ""
+                    self.open_text(k)
+                elif k == "next":
+                    self.report_next()
+                else:
+                    self.screen = "main"
+            elif b == "back":
+                self.screen = "main"
+        elif st == "review":
+            page = 14
+            if b == "up":
+                self.rep_top = max(0, self.rep_top - 3)
+            elif b == "down":
+                self.rep_top = min(max(0, len(self.rep_lines) - page), self.rep_top + 3)
+            elif b == "left":
+                self.rep_top = max(0, self.rep_top - page)
+            elif b == "right":
+                self.rep_top = min(max(0, len(self.rep_lines) - page), self.rep_top + page)
+            elif b == "ok":
+                self.report_send()
+            elif b == "back":
+                self.rep_step = "form"
+        elif st == "failed":
+            if b == "ok":
+                self.rep_step = "review" if self.rep_data else "form"
+            elif b == "back":
+                self.rep_step = "form"
 
     def save_logs(self):
         self.logs_status = "Saving…"
@@ -447,32 +541,66 @@ esac'''
             return
         self.close()
 
-    # --- the SteamGridDB key: typed on a keyboard or picked on screen ---
+    # --- the keyboard: the SteamGridDB key, or text for a problem report ---
     KEYS = ["1234567890", "abcdefghij", "klmnopqrst", "uvwxyz"]
     KEY_ACTIONS = ["Delete", "Clear", "Save", "Cancel"]
+    TEXT_KEYS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"]
+    TEXT_ACTIONS = ["Shift", "Space", "Delete", "Done", "Cancel"]
 
     def open_key(self):
+        self.key_mode = "sgdb"
         self.key_text = str(cfg().get("steamgriddb_api_key") or "").strip()
         self.key_row, self.key_col = 0, 0
         self.screen = "key"
 
+    def open_text(self, field):
+        """The keyboard for the report's title or what happened."""
+        self.key_mode = field
+        self.key_text = self.rep_fields.get(field, "")
+        self.key_shift = not self.key_text            # a capital to start with
+        self.key_row, self.key_col = 1, 0
+        self.screen = "key"
+
+    def key_limit(self):
+        return {"title": 80, "what": 2000}.get(getattr(self, "key_mode", "sgdb"), 64)
+
+    def key_accepts(self, ch):
+        if getattr(self, "key_mode", "sgdb") == "sgdb":
+            return ch.isalnum()
+        return ch.isprintable() and ch not in "\r\n"
+
     def type_char(self, ch):
-        if self.screen == "key" and ch.isalnum() and len(self.key_text) < 64:
+        if self.screen == "key" and ch and self.key_accepts(ch) and len(self.key_text) < self.key_limit():
+            if getattr(self, "key_shift", False) and ch.isalpha():
+                ch = ch.upper()
+                self.key_shift = False
             self.key_text += ch
             self.dirty = True
 
     def key_rows(self):
-        return [list(r) for r in self.KEYS] + [self.KEY_ACTIONS]
+        if getattr(self, "key_mode", "sgdb") == "sgdb":
+            return [list(r) for r in self.KEYS] + [self.KEY_ACTIONS]
+        rows = [list(r.upper() if self.key_shift else r) for r in self.TEXT_KEYS]
+        return rows + [self.TEXT_ACTIONS]
 
     def key_do(self, what):
+        mode = getattr(self, "key_mode", "sgdb")
         if what == "Delete":
             self.key_text = self.key_text[:-1]
         elif what == "Clear":
             self.key_text = ""
+        elif what == "Shift":
+            self.key_shift = not self.key_shift
+        elif what == "Space":
+            self.type_char(" ")
         elif what == "Cancel":
-            self.screen = "main"
-        elif what == "Save":
-            self.save_key()
+            self.screen = "main" if mode == "sgdb" else "report"
+        elif what in ("Save", "Done"):
+            if mode == "sgdb":
+                self.save_key()
+            else:
+                self.rep_fields[mode] = self.key_text.strip()
+                self.screen = "report"
         else:
             self.type_char(what)
 
@@ -557,6 +685,8 @@ esac'''
                 self.screen = "main"
             row = rows[self.key_row]
             self.key_col = min(max(self.key_col, 0), len(row) - 1) if b in ("up", "down") else self.key_col % len(row)
+        elif self.screen == "report":
+            self.report_press(b)
         elif self.screen == "uninstall":
             rows = self.uninstall_rows()
             if b == "up":
@@ -706,6 +836,8 @@ esac'''
                 d = ImageDraw.Draw(im)
             elif self.screen == "uninstall":
                 self.draw_uninstall(im)
+            elif self.screen == "report":
+                self.draw_report(im)
             elif self.screen == "key":
                 self.draw_key(im)
             elif self.screen == "task":
@@ -860,18 +992,24 @@ esac'''
     def draw_key(self, im):
         w, h = self.u(1240), self.u(800)
         d, x0, y0 = self.panel(im, w, h)
-        d.text((x0 + self.u(50), y0 + self.u(40)), "SteamGridDB key", font=self.font(self.u(40), True), fill=TEXT)
-        d.text((x0 + self.u(50), y0 + self.u(100)), "Free: make an account on steamgriddb.com, then Preferences > API.",
-               font=self.font(self.u(23)), fill=DIM)
+        mode = getattr(self, "key_mode", "sgdb")
+        title, sub = {"sgdb": ("SteamGridDB key", "Free: make an account on steamgriddb.com, then Preferences > API."),
+                      "title": ("Title", "A few words, for example: A game won't start"),
+                      "what": ("What happened?", "What did you do, and in which game? You can leave this empty.")}[mode]
+        d.text((x0 + self.u(50), y0 + self.u(40)), title, font=self.font(self.u(40), True), fill=TEXT)
+        d.text((x0 + self.u(50), y0 + self.u(100)), sub, font=self.font(self.u(23)), fill=DIM)
         # the key so far (shown whole while typing: it's on your own screen)
         fx0, fy0 = x0 + self.u(50), y0 + self.u(150)
         d.rounded_rectangle((fx0, fy0, x0 + w - self.u(50), fy0 + self.u(70)), radius=self.u(10), fill=(12, 14, 10),
                             outline=GREEN, width=self.u(2))
-        shown = self.key_text if self.key_text else "(no key)"
+        shown = self.key_text if self.key_text else ("(no key)" if mode == "sgdb" else "(nothing yet)")
         f = self.font(self.u(30), True)
+        if self.key_text and self.text_w(d, shown, f) > w - self.u(160):
+            shown = "…" + shown[-max(1, int(len(shown) * (w - self.u(200)) / max(1, self.text_w(d, shown, f)))):]   # the end, while typing
         d.text((fx0 + self.u(20), fy0 + self.u(35)), self.fit(d, shown, f, w - self.u(160)) + ("▏" if self.key_text else ""),
                font=f, fill=TEXT if self.key_text else DIM, anchor="lm")
-        d.text((x0 + w - self.u(70), fy0 + self.u(35)), f"{len(self.key_text)}", font=self.font(self.u(22)), fill=DIM, anchor="rm")
+        d.text((x0 + w - self.u(70), fy0 + self.u(35)), f"{len(self.key_text)}" + ("" if mode == "sgdb" else f"/{self.key_limit()}"),
+               font=self.font(self.u(22)), fill=DIM, anchor="rm")
         rows = self.key_rows()
         ky = fy0 + self.u(100)
         cell = self.u(100)
@@ -883,13 +1021,80 @@ esac'''
                 x = x0 + self.u(50) + i * (cw + gap)
                 y = ky + r * (self.u(80) + gap)
                 sel = r == self.key_row and i == min(self.key_col, n - 1)
+                lit = ch == "Shift" and getattr(self, "key_shift", False)
                 d.rounded_rectangle((x, y, x + cw, y + self.u(80)), radius=self.u(8),
-                                    fill=GREEN if sel else (34, 40, 28))
+                                    fill=GREEN if sel else (60, 80, 30) if lit else (34, 40, 28))
                 d.text((x + cw // 2, y + self.u(40)), ch, font=self.font(self.u(30 if len(ch) == 1 else 26), True),
                        fill=BG if sel else TEXT, anchor="mm")
         d.text((x0 + self.u(50), y0 + h - self.u(52)),
-               "A  Type / choose     B  Back        Keyboard: type or paste, Backspace, Enter saves, Esc",
+               "A  Type / choose     B  Back        Keyboard: type or paste, Backspace, Enter " + ("saves" if mode == "sgdb" else "is Done") + ", Esc",
                font=self.font(self.u(22)), fill=DIM)
+
+    def draw_report(self, im):
+        w, h = self.u(1500), self.u(880)
+        d, x0, y0 = self.panel(im, w, h)
+        st = self.rep_step
+        d.text((x0 + self.u(50), y0 + self.u(40)), "Report a problem", font=self.font(self.u(40), True), fill=TEXT)
+        fx, fw = x0 + self.u(50), w - self.u(100)
+        f22, f26, f30b = self.font(self.u(22)), self.font(self.u(26)), self.font(self.u(30), True)
+        y = y0 + self.u(110)
+
+        def para(text, font=f26, fill=DIM, lines=4, gap=34):
+            nonlocal y
+            for line in self.wrap(d, text, font, fw, lines):
+                d.text((fx, y), line, font=font, fill=fill)
+                y += self.u(gap)
+            y += self.u(10)
+        if st in ("checking", "collecting", "sending"):
+            para({"checking": "Checking the connection…", "collecting": "Collecting the logs…", "sending": "Sending…"}[st], f30b, TEXT)
+            hint = ""
+        elif st == "notready":
+            para("Not available yet", f30b, TEXT)
+            para(self.rep_msg)
+            hint = "A or B  Back"
+        elif st == "form":
+            para("This is for problems with the add-on itself: installing or updating it, signing in, the controller or "
+                 "on-screen keyboard, Settings, the game list or covers, or a game from the list that won't start.", f22, DIM, 3, 30)
+            para("A game that lags, freezes or looks wrong while it streams is up to GeForce NOW and the game, and can't be fixed here.",
+                 f22, DIM, 2, 30)
+            for i, (k, name, val) in enumerate(self.report_rows()):
+                rh = self.u(96)
+                sel = i == self.rep_sel
+                if sel:
+                    d.rounded_rectangle((fx - self.u(20), y, x0 + w - self.u(30), y + rh - self.u(10)), radius=self.u(10), fill=(34, 48, 18))
+                d.text((fx, y + self.u(10)), name, font=f30b, fill=TEXT)
+                filled = (k == "title" and self.rep_fields["title"]) or (k == "what" and self.rep_fields["what"])
+                d.text((fx, y + self.u(50)), self.fit(d, val, f22, fw - self.u(20)), font=f22, fill=TEXT if filled else DIM)
+                y += rh
+            if self.rep_msg:
+                d.text((fx, y + self.u(4)), self.rep_msg, font=f26, fill=(235, 120, 100))
+            hint = "A  Type / choose     B  Back"
+        elif st == "review":
+            para("This is everything that will be sent. Logins, tokens, email, IP and MAC addresses have been blanked. "
+                 "It becomes a public issue on GitHub, where anyone can read it.", f22, DIM, 3, 30)
+            box_top, box_bot = y, y0 + h - self.u(80)
+            d.rounded_rectangle((fx - self.u(10), box_top, x0 + w - self.u(40), box_bot), radius=self.u(8), fill=(10, 12, 9))
+            fm = self.font(self.u(20))
+            lh = self.u(26)
+            rows_fit = max(1, (box_bot - box_top - self.u(20)) // lh)
+            for j, line in enumerate(self.rep_lines[self.rep_top:self.rep_top + rows_fit]):
+                d.text((fx + self.u(6), box_top + self.u(10) + j * lh), self.fit(d, line, fm, fw - self.u(40)), font=fm,
+                       fill=TEXT if not line.startswith("=====") else GREEN)
+            more = len(self.rep_lines) - self.rep_top - rows_fit
+            hint = f"A  Send     B  Back     Up / Down: scroll" + (f"  ({more} more lines)" if more > 0 else "")
+        elif st == "sent":
+            para("Sent", f30b, TEXT)
+            iss = self.rep_issue or {}
+            para(f"Thank you. Your log is issue #{iss.get('number', '?')}:")
+            para(iss.get("url", ""), f26, GREEN)
+            para("The developer will answer there.")
+            hint = "A or B  Done"
+        else:   # failed
+            para("Not sent", f30b, TEXT)
+            para(self.rep_msg)
+            hint = "A  Try again     B  Back"
+        if hint:
+            d.text((fx, y0 + h - self.u(52)), hint, font=f22, fill=DIM)
 
     def draw_task(self, im):
         w, h = self.u(1300), self.u(700)
@@ -1131,7 +1336,7 @@ def main():
                         app.type_char(ch)
                 except Exception:
                     pass
-            elif ev.type == pygame.KEYDOWN and app.screen == "key" and ev.unicode and ev.unicode.isalnum():
+            elif ev.type == pygame.KEYDOWN and app.screen == "key" and ev.unicode and app.key_accepts(ev.unicode):
                 app.type_char(ev.unicode)
             elif ev.type == pygame.KEYDOWN and ev.key in keys:
                 app.press(keys[ev.key])

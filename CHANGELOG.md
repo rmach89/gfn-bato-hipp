@@ -2,6 +2,18 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.35
+
+- **Report a problem needs no GitHub account now.** Your logs go to the relay rmach89's add-ons share (`ps5bato/relay`), which opens the issue on this project's GitHub, the same way Amazon Luna's Send to the developer does. This replaces 2.0.34's GitHub page in the GeForce NOW window, which asked you to sign in to GitHub.
+  - Settings checks first that the relay takes GeForce NOW's logs ("Not available yet" if not).
+  - You type a title and what happened with the controller and the on-screen keyboard. It now has capitals (Shift), spaces and punctuation, and a real keyboard works too.
+  - You read everything that will be sent, and only Send sends it. Settings then shows the new issue's link.
+  - Logins, tokens, sign-in codes, email, IP and MAC addresses are blanked first.
+  - What's sent: the end of the add-on's logs (the app, install, game list, boot and engine logs, and Batocera's es_launch log), plus the system, CPU, graphics, memory, engine and the add-on's main choices.
+  - Up to 5 a day per computer.
+- The text-mode Settings' option 17 does the same in the terminal.
+- The add-on's 2.0.34 report window (`--report`, `--gfn-report`) is gone.
+
 ## 2.0.34
 
 - **Report a problem** (Settings > Add-on; option 17 in the text-mode Settings) sends a report to the developer.
