@@ -107,7 +107,7 @@ SECTION_LAYOUT = [
                    "SteamGridDB key (more game art)", 'Show "GeForce NOW"', 'Show "GeForce NOW Settings"']),
     ("Streaming", ["Stream resolution", "Frame rate", "Graphics acceleration"]),
     ("Controller", ["Controller in GeForce NOW's menus", "Close the app with View + Menu", "Add games with LB + RB + LT + RT"]),
-    ("Add-on", ["Updates (add-on and engine)", "Show the last launch's log", "Save logs for help", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
+    ("Add-on", ["Updates (add-on and engine)", "Report a problem", "Show the last launch's log", "Save logs for help", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
 ]
 
 
@@ -307,13 +307,34 @@ class App:
         out += [
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
                  self.open_log, "action"),
+            Item("Report a problem", None,
+                 "Sends the developer a report on GitHub, with the logs attached (no sign-in details).",
+                 self.report_problem, "action"),
             Item("Save logs for help", getattr(self, "logs_status", None),
-                 "Saves the logs, settings and machine details (no sign-in details) as one zip in the share folder, to send to the developer.",
+                 "Only saves the logs, settings and machine details (no sign-in details) as one zip in the share folder.",
                  self.save_logs, "action"),
         ]
         return out
 
     # --- actions ---
+    def report_problem(self):
+        # the logs are saved, then the GeForce NOW window opens a GitHub issue with
+        # them attached; Settings waits behind it (and ignores the controller)
+        script = r'''
+echo "Saving the logs (sign-in details are removed)..."
+zip="$(python3 "$0/gfn-support-logs.py" --issue)" || { echo "Couldn't save the logs."; exit 1; }
+echo "Saved $(basename "$zip") in the share folder."
+echo "Opening the report on GitHub in the GeForce NOW window."
+echo "Sign in to GitHub if it asks, write what happened, then press Submit."
+rm -f /tmp/gfn-report-result
+bash "$0/Launch-GeForceNOW.sh" --report "$zip"
+r="$(cat /tmp/gfn-report-result 2>/dev/null)"
+case "$r" in
+    sent*) echo "Sent: ${r#sent }"; echo "Thank you! The developer will reply there." ;;
+    *) echo "Not sent. The logs are still in the share folder as $(basename "$zip")."; exit 1 ;;
+esac'''
+        self.run_task("Report a problem", ["bash", "-c", script, FILES])
+
     def save_logs(self):
         self.logs_status = "Saving…"
         self.dirty = True

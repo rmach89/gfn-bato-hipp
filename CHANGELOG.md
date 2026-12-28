@@ -2,6 +2,15 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.34
+
+- **Report a problem** (Settings > Add-on; option 17 in the text-mode Settings) sends a report to the developer.
+  - It saves the logs as Save logs for help does, then opens a new issue on this project's GitHub in the GeForce NOW window. The title and the machine details are already filled in, with a spot for what happened.
+  - The logs zip is attached to the issue by itself.
+  - The user signs in to GitHub if it asks, using the controller and the on-screen keyboard, then presses Submit. The window closes and Settings shows the new issue's link. Closing the window without submitting says "Not sent" and keeps the zip in the share folder.
+  - Settings waits behind the window, so EmulationStation doesn't take the controller back.
+- Save logs for help now says it only saves.
+
 ## 2.0.33
 
 - **Save logs for help** (Settings > Add-on; option 16 in the text-mode Settings), like Xbox Cloud Gaming's. It saves `gfn-logs-<date>.zip` in the share folder (`/userdata`) to send to the developer. Inside are GeForce NOW's logs (the newest 2 MB of each), its settings and `about.txt`: the add-on and engine versions, Batocera or HippOS and its version, the machine type, the display, the game list and stream choices, and whether it came from BUA. Nothing that signs you in goes in. Sign-in links' codes, tokens and IDs, email addresses and anything token-like are replaced, and the SteamGridDB key is blanked. GeForce NOW's saved pages (your library) and your sign-in are left out.
