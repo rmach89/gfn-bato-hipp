@@ -11,7 +11,8 @@
 FILES=/userdata/system/add-ons/gfn
 LOGDIR=/userdata/system/logs
 mkdir -p "$LOGDIR"
-: > "$LOGDIR/gfn.log"; exec >> "$LOGDIR/gfn.log" 2>&1   # appended to, so the helpers' lines aren't overwritten
+# (a problem report keeps the log of the launch before it)
+[ "$1" = "--report" ] || : > "$LOGDIR/gfn.log"; exec >> "$LOGDIR/gfn.log" 2>&1   # appended to, so the helpers' lines aren't overwritten
 echo "$(date): launching GeForce NOW${1:+ ($1${2:+ $(basename "$2")})}"
 OS=batocera
 [ -f "${GFN_HIPPOS_VERSION:-/usr/share/hippos/version}" ] && OS=hippos
@@ -32,6 +33,10 @@ if [ "$1" = "--from-es" ] && [ -f "$2" ] && grep -q '"open": *"settings"' "$2" 2
     echo "opening GeForce NOW Settings"
     exec bash "$FILES/gfn-settings.sh" --fullscreen
 fi
+
+# Report a problem (from Settings): the app opens a GitHub issue with this zip
+REPORT=""
+[ "$1" = "--report" ] && [ -f "$2" ] && REPORT="$2"
 
 # a game from EmulationStation's list: its GeForce NOW ID (the app goes
 # straight into it)
@@ -149,6 +154,7 @@ ARGS=(--no-sandbox "--user-data-dir=$FILES/app-profile")
 [ -n "$GAME_ID" ] && ARGS+=("--gfn-game=$GAME_ID")
 [ -n "$GAME_SHORT" ] && ARGS+=("--gfn-short=$GAME_SHORT")
 [ -n "$GAME_PARENT" ] && ARGS+=("--gfn-parent=$GAME_PARENT")
+[ -n "$REPORT" ] && ARGS+=("--gfn-report=$REPORT")
 [ "$(cfg gpu_acceleration true)" = false ] && echo "graphics acceleration: off (Settings)"
 mkdir -p "$FILES/app-profile"
 export GFN_HOME="$FILES" GFN_APP_LOG="$LOGDIR/gfn.log"
@@ -160,6 +166,8 @@ APP=$!
 setsid python3 "$FILES/Exit-Watcher.py" "$APP" < /dev/null > /dev/null 2>&1 &
 wait "$APP"
 echo "$(date): GeForce NOW closed (code $?)"
+# a problem report: nothing else to do (Settings is still open behind it)
+[ -n "$REPORT" ] && { [ -n "$HOTKEYS" ] && hippos-hotkeys --default-context >/dev/null 2>&1; exit 0; }
 [ -n "$HOTKEYS" ] && hippos-hotkeys --default-context >/dev/null 2>&1
 
 # an add-on update downloaded while it was open (Settings > Updates): installed now

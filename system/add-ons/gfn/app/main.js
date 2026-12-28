@@ -87,10 +87,34 @@ const ALLOWED = [
   /(^|\.)ubisoft\.com$/i, /(^|\.)ubi\.com$/i, /(^|\.)ea\.com$/i, /(^|\.)gog\.com$/i,
   /(^|\.)hcaptcha\.com$/i, /(^|\.)arkoselabs\.com$/i, /(^|\.)cloudflare\.com$/i,
 ];
+// ---------- Report a problem: a GitHub issue with the logs attached ----------
+// Settings > Add-on > Report a problem saves the logs (gfn-support-logs.py)
+// and opens the app with --gfn-report=<the zip>: a new issue on the
+// project's GitHub, filled in, with the zip attached once it's open. The
+// user signs in to GitHub if needed and presses Submit; then the app
+// closes. Settings reads how it went from REPORT_RESULT.
+const REPORT_ZIP = (process.argv.find(a => a.startsWith('--gfn-report=')) || '').slice('--gfn-report='.length);
+const FOR_REPORT = !!REPORT_ZIP && /\.zip$/i.test(REPORT_ZIP) && fs.existsSync(REPORT_ZIP);
+const REPORT_REPO = process.env.GFN_REPORT_REPO || 'rmach89/gfn-bato-hipp';
+const REPORT_ABOUT = process.env.GFN_REPORT_ABOUT || '/tmp/gfn-report-about.txt';
+const REPORT_RESULT = process.env.GFN_REPORT_RESULT || '/tmp/gfn-report-result';
+const REPORT_HOSTS = [/(^|\.)github\.com$/i, /(^|\.)githubassets\.com$/i, /(^|\.)githubusercontent\.com$/i];
+function reportUrl() {
+  if (process.env.GFN_REPORT_URL) return process.env.GFN_REPORT_URL;   // tests: a stand-in
+  let about = '';
+  try { about = fs.readFileSync(REPORT_ABOUT, 'utf8').trim(); } catch (e) { /* none */ }
+  const first = (about.split('\n')[0] || 'GeForce NOW add-on').trim();
+  const sys_ = (about.split('\n').find(l => l.startsWith('System: ')) || '').slice(8).split(',')[0];
+  const body = ['**What happened?**', '', '<!-- Describe the problem here: what you did, what you expected, what you saw. -->', '', '',
+    '**This machine**', '', '```', about.slice(0, 1500), '```', '',
+    `The logs are attached (${path.basename(REPORT_ZIP)}). Sign-in details were removed from them.`].join('\n');
+  return `https://github.com/${REPORT_REPO}/issues/new?title=${encodeURIComponent(`Problem report: ${first}${sys_ ? ` on ${sys_}` : ''}`)}&body=${encodeURIComponent(body)}`;
+}
 function allowed(url) {
   let u;
   try { u = new URL(url); } catch (e) { return false; }
   if (TEST_HOST && u.host === TEST_HOST) return true;
+  if (FOR_REPORT && u.protocol === 'https:' && REPORT_HOSTS.some(re => re.test(u.hostname))) return true;
   if (u.protocol === 'about:' || u.protocol === 'data:' || u.protocol === 'blob:') return true;
   return u.protocol === 'https:' && ALLOWED.some(re => re.test(u.hostname));
 }
@@ -171,7 +195,8 @@ function hookConfig() {
 const HOOKS_SRC = fs.readFileSync(path.join(__dirname, 'page-hooks.js'), 'utf8');
 ipcMain.on('gfn-boot', e => {
   e.returnValue = {
-    hooks: `(${HOOKS_SRC})(${JSON.stringify(Object.assign(hookConfig(), { firefox: isSignIn((e.senderFrame && e.senderFrame.url) || e.sender.getURL()) ? FIREFOX_UA : '' }))});`,
+    // (reporting a problem: GitHub's pages get none of GeForce NOW's hooks)
+    hooks: FOR_REPORT ? '' : `(${HOOKS_SRC})(${JSON.stringify(Object.assign(hookConfig(), { firefox: isSignIn((e.senderFrame && e.senderFrame.url) || e.sender.getURL()) ? FIREFOX_UA : '' }))});`,
     cfg: { nav: cfg.controller_nav !== false, exit: cfg.exit_combo !== false, exitMs: Math.max(1, Number(cfg.exit_hold_seconds) || 2) * 1000, pick: cfg.pick_combo !== false, version: VERSION, testPad: !!process.env.GFN_TEST_PAD, game: FOR_GAME ? GAME_ARG : '', gameTitle: FOR_GAME ? String(process.env.GFN_GAME_TITLE || '').slice(0, 120) : '' },
   };
 });
@@ -255,12 +280,75 @@ ipcMain.on('gfn-pick', (e, m) => {
   try { writeJson(PICKED, list); fs.writeFileSync('/tmp/gfn-picked-changed', ''); } catch (err) { log(`pick: couldn't save (${err.message})`); }
 });
 
+// ---------- Report a problem: attach the logs, notice when it's sent ----------
+let reportAttached = false, reportBusy = false, reportDone = false;
+function reportResult(text) { try { fs.writeFileSync(REPORT_RESULT, text + '\n'); } catch (e) { /* ignore */ } }
+async function reportPage(wc) {
+  if (!FOR_REPORT || reportDone || wc.isDestroyed()) return;
+  let u;
+  try { u = new URL(wc.getURL()); } catch (e) { return; }
+  // sent: GitHub shows the new issue (…/issues/123)
+  const sent = u.pathname.match(/\/issues\/(\d+)\/?$/);
+  if (sent && reportAttached) {
+    reportDone = true;
+    log(`report sent: ${u.origin}${u.pathname}`);
+    reportResult(`sent ${u.origin}${u.pathname}`);
+    wc.send('gfn-toast', `Sent as issue #${sent[1]}. Thank you! Closing…`, 4000);
+    setTimeout(() => quit('report sent'), 4000);
+    return;
+  }
+  if (/^\/(login|session|sessions)/.test(u.pathname)) {
+    wc.send('gfn-toast', 'Sign in to GitHub to send the report. The logs are attached after that.', 7000);
+    return;
+  }
+  if (!/\/issues\/new/.test(u.pathname) || reportAttached || reportBusy) return;
+  reportBusy = true;
+  // GitHub's issue form has a hidden file box for attachments: the zip goes in it
+  // (as if picked), and GitHub uploads it into the description
+  const dbg = wc.debugger;
+  try {
+    if (!dbg.isAttached()) dbg.attach('1.3');
+    for (let i = 0; i < 40 && !reportAttached && !wc.isDestroyed(); i++) {
+      try {
+        const { root } = await dbg.sendCommand('DOM.getDocument', { depth: -1, pierce: true });
+        const { nodeIds } = await dbg.sendCommand('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'input[type=file]' });
+        let pick = null;
+        for (const id of nodeIds || []) {
+          const { attributes } = await dbg.sendCommand('DOM.getAttributes', { nodeId: id });
+          const a = {};
+          for (let k = 0; k + 1 < attributes.length; k += 2) a[attributes[k]] = attributes[k + 1];
+          const accept = (a.accept || '').toLowerCase();
+          if (!accept || accept.includes('zip') || accept.includes('*')) { pick = id; if (!accept || accept.includes('zip')) break; }
+        }
+        if (pick) {
+          await dbg.sendCommand('DOM.setFileInputFiles', { files: [REPORT_ZIP], nodeId: pick });
+          reportAttached = true;
+          log(`report: ${path.basename(REPORT_ZIP)} attached`);
+          wc.send('gfn-toast', 'The logs are attached. Write what happened, then press Submit.', 8000);
+          break;
+        }
+      } catch (e) { /* the form isn't ready yet */ }
+      await new Promise(r => setTimeout(r, 500));
+    }
+  } catch (e) {
+    log(`report: couldn't attach the logs (${e.message})`);
+  } finally {
+    reportBusy = false;
+    try { if (dbg.isAttached()) dbg.detach(); } catch (e) { /* ignore */ }
+  }
+  if (!reportAttached && !wc.isDestroyed()) {
+    log('report: the issue form had no place for the logs');
+    wc.send('gfn-toast', `Couldn't attach the logs: add ${path.basename(REPORT_ZIP)} from the share folder yourself.`, 9000);
+  }
+}
+
 // ---------- closing ----------
 let quitting = false;
 function quit(why) {
   if (quitting) return;
   quitting = true;
   log(`closing (${why})`);
+  if (FOR_REPORT && !reportDone) reportResult(reportAttached ? 'not sent (attached, closed before Submit)' : 'not sent');
   setTimeout(() => app.exit(0), 50);
 }
 ipcMain.on('gfn-quit', (e, why) => quit(String(why || 'controller')));
@@ -308,6 +396,10 @@ function guard(wc, isPopup) {
     if (!isPopup) gameRoute(wc, url);
   });
   wc.on('did-navigate', (e, url) => { if (!isPopup) gameRoute(wc, url); });
+  if (FOR_REPORT && !isPopup) {
+    wc.on('did-finish-load', () => reportPage(wc));
+    wc.on('did-navigate-in-page', (e, url, isMain) => { if (isMain) reportPage(wc); });
+  }
   wc.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (isMain && code !== -3) { log(`couldn't open ${where(url)} (${desc})`); if (!isPopup) showOffline(wc, desc); }
   });
@@ -432,7 +524,7 @@ ipcMain.on('gfn-stream-started', () => {
   streamStarted = true;
   clearTimeout(wayTimer);
 });
-function startUrl() { return HOMEPAGE; }
+function startUrl() { return FOR_REPORT ? reportUrl() : HOMEPAGE; }
 
 app.whenReady().then(() => {
   const ses = session.defaultSession;

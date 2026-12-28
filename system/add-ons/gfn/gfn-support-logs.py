@@ -8,7 +8,9 @@ addresses and anything token-like are replaced in the logs, and the
 SteamGridDB key is blanked in config.json. GeForce NOW's saved pages (your
 library) and the app's profile (your NVIDIA sign-in) are left out.
 
-Prints the zip's name; exits 1 if it couldn't be saved.
+Prints the zip's name; exits 1 if it couldn't be saved. With --issue (Report
+a problem) it also writes about.txt to /tmp/gfn-report-about.txt, for the
+GitHub issue's description, and prints the zip's full path.
 """
 import json, os, platform, re, subprocess, sys, time, zipfile
 
@@ -104,7 +106,8 @@ def main():
                 if t is not None:
                     z.writestr(n, scrub(t))
             z.writestr("config.json", json.dumps(shown, indent=2) + "\n")
-            z.writestr("about.txt", about(cfg))
+            facts = about(cfg)
+            z.writestr("about.txt", facts)
         os.replace(out + ".part", out)
     except OSError as e:
         try:
@@ -118,7 +121,15 @@ def main():
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} logs saved for help: {out}\n")
     except OSError:
         pass
-    print(name)
+    if "--issue" in sys.argv[1:]:
+        try:
+            with open(os.environ.get("GFN_REPORT_ABOUT", "/tmp/gfn-report-about.txt"), "w") as f:
+                f.write(facts)
+        except OSError:
+            pass
+        print(out)
+    else:
+        print(name)
     return 0
 
 

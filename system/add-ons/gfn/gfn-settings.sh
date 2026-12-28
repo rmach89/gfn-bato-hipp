@@ -96,6 +96,7 @@ $upd
   11  Show "GeForce NOW" in the list:   $([ "$lae" = false ] && echo off || echo on)
   15  Show "GeForce NOW Settings":      $([ "$lse" = false ] && echo off || echo on)
   16  Save logs for help (a zip in the share folder, no sign-in details)
+  17  Report a problem (opens a GitHub issue with the logs attached)
   12  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
   13  Sign out of GeForce NOW
 $uni
@@ -162,6 +163,13 @@ MENU
             ;;
         16)
             echo; n="$(python3 "$FILES/gfn-support-logs.py")" && echo "   Saved: /userdata/$n (the share folder). Send it to the developer." || echo "   Couldn't save the logs."
+            echo; read -r -p "Press Enter to go back. " _
+            ;;
+        17)
+            echo; z="$(python3 "$FILES/gfn-support-logs.py" --issue)" || { echo "   Couldn't save the logs."; read -r -p "Press Enter to go back. " _; continue; }
+            echo "   Opening the report on GitHub: sign in if it asks, write what happened, press Submit."
+            rm -f /tmp/gfn-report-result; bash "$FILES/Launch-GeForceNOW.sh" --report "$z"
+            r="$(cat /tmp/gfn-report-result 2>/dev/null)"; case "$r" in sent*) echo "   Sent: ${r#sent }. Thank you!" ;; *) echo "   Not sent. The logs are in the share folder: $(basename "$z")." ;; esac
             echo; read -r -p "Press Enter to go back. " _
             ;;
         q|Q) exit 0 ;;
