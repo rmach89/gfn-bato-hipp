@@ -149,7 +149,9 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 
 ## Settings
 
-**GeForce NOW Settings** is in EmulationStation's GeForce NOW list (right under GeForce NOW) and in F1 → Applications (on HippOS, the Start menu): a fullscreen menu for the controller and the keyboard. Its settings are in four groups down the left: **Game list**, **Streaming**, **Controller** and **Add-on** (updates, the log, sign out, uninstall). A opens a group, B goes back. Or edit `/userdata/system/add-ons/gfn/config.json`:
+**GeForce NOW Settings** is in EmulationStation's GeForce NOW list (right under GeForce NOW) and in F1 → Applications (on HippOS, the Start menu): a fullscreen menu for the controller and the keyboard. Its settings are in four groups down the left: **Game list**, **Streaming**, **Controller** and **Add-on** (updates, the log, sign out, uninstall). A opens a group, B goes back. **Something not working?** Settings → Add-on → **Save logs for help** saves `gfn-logs-<date>.zip` in the share folder (`/userdata`, reachable over the network or with F1 → Files). It holds GeForce NOW's logs, its settings and a few machine details, with no sign-in details. Send it to the developer, for example on the project's GitHub issues.
+
+Or edit `/userdata/system/add-ons/gfn/config.json`:
 
 | Setting | What it does |
 |---|---|
