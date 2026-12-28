@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.33
+
+- **Save logs for help** (Settings > Add-on; option 16 in the text-mode Settings), like Xbox Cloud Gaming's. It saves `gfn-logs-<date>.zip` in the share folder (`/userdata`) to send to the developer. Inside are GeForce NOW's logs (the newest 2 MB of each), its settings and `about.txt`: the add-on and engine versions, Batocera or HippOS and its version, the machine type, the display, the game list and stream choices, and whether it came from BUA. Nothing that signs you in goes in. Sign-in links' codes, tokens and IDs, email addresses and anything token-like are replaced, and the SteamGridDB key is blanked. GeForce NOW's saved pages (your library) and your sign-in are left out.
+
 ## 2.0.32
 
 Brings GeForce NOW in line with Xbox Cloud Gaming 1.3.9 to 1.3.12.
