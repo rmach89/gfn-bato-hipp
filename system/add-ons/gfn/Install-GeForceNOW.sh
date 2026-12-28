@@ -62,7 +62,7 @@ fi
 
 # make sure the package files were copied over
 missing=""
-for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py gfn-support-logs.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js app/package.json lib/x64/libcups.so.2 lib/arm64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
+for f in gfn.png gfn-hippos.png gfn-hippos-logo.sh gfn-icon.png gfn-settings-icon.png gfn1.png es_systems_gfn.cfg gamelist.xml Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py gfn-report.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js app/package.json lib/x64/libcups.so.2 lib/arm64/libcups.so.2 store-icons/steam.png store-icons/epic.png store-icons/ubisoft.png store-icons/xbox.png store-icons/ea.png store-icons/battlenet.png store-icons/gog.png; do
     [ -s "$FILES/$f" ] || missing="$missing $f"
 done
 if [ -n "$missing" ]; then
@@ -75,10 +75,10 @@ mkdir -p "$ES" "$ROMS/images" "$FILES/covers" || { echo "Install failed: could n
 [ -f "$FILES/covers/README.txt" ] || printf "Your own covers for GeForce NOW's game list.\nPut a picture here named after the game (Caliber.png) or its GeForce NOW ID (100200011.jpg),\nthen Settings > Update the game list now. It's used before any other cover.\n" > "$FILES/covers/README.txt"
 
 # strip any Windows line endings picked up while copying, then set permissions
-for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py gfn-support-logs.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do
+for f in es_systems_gfn.cfg gamelist.xml gfn-hippos-logo.sh Launch-GeForceNOW.sh Exit-Watcher.py gfn-settings.sh gfn-settings-ui.py gfn-update.py gfn-report.py Return-To-Carousel.py uninstall.sh Sync-GameList.py launchbox.py sgdb.py gamebox3d.py gfn-service.sh config.json launchsingle/launchsingle-arm.sh launchsingle/launchsingle-launch.sh Build-Runtime.py app/main.js app/preload.js app/page-hooks.js; do
     tr -d '\r' < "$FILES/$f" > "$FILES/$f.tmp" && mv "$FILES/$f.tmp" "$FILES/$f"
 done
-chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Exit-Watcher.py" "$FILES/Build-Runtime.py" "$FILES/gfn-update.py" "$FILES/gfn-support-logs.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Sync-GameList.py"
+chmod +x "$FILES/gfn-service.sh" "$FILES/gfn-hippos-logo.sh" "$FILES/Launch-GeForceNOW.sh" "$FILES/Exit-Watcher.py" "$FILES/Build-Runtime.py" "$FILES/gfn-update.py" "$FILES/gfn-report.py" "$FILES/gfn-settings.sh" "$FILES/gfn-settings-ui.py" "$FILES/Return-To-Carousel.py" "$FILES/uninstall.sh" "$FILES/Sync-GameList.py"
 
 # --- Launch Single Game (optional: install.sh asks; GFN_SINGLE_LAUNCH=yes/no) ---
 # Two EmulationStation event scripts: when you pick a system that holds
@@ -215,6 +215,8 @@ theme_put() {   # theme_put <source file> <destination>
 rm -f "$FILES/greenlight.png"
 # the Uninstaller shortcut's files (uninstalling is in Settings since 2.0.28)
 rm -f "$FILES/Uninstall-From-Menu.sh" "$FILES/gfn-uninstall-icon.png"
+# Save logs for help (2.0.33 to 2.0.34): Report a problem sends the logs instead
+rm -f "$FILES/gfn-support-logs.py"
 if [ -f "$FILES/theme-installed.txt" ] && grep -q '/greenlight\.png$' "$FILES/theme-installed.txt"; then
     grep '/greenlight\.png$' "$FILES/theme-installed.txt" | while IFS= read -r dest; do
         if [ -e "$FILES/theme-backups$dest" ]; then cp -af "$FILES/theme-backups$dest" "$dest" 2>/dev/null; rm -f "$FILES/theme-backups$dest"
