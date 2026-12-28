@@ -39,8 +39,12 @@ can_ask() { [ -n "$ASK" ] && [ -t 0 ]; }
 # Run from BUA (Batocera Unofficial Add-ons): BUA puts in its own "dialog"
 # that shows the question on its screen and hands back the answer. Plain
 # terminal prompts would wait unseen there, so questions go through dialog.
+# BUA (Batocera Unofficial Add-ons) is running this: its app makes dialog a
+# shell function, and BUA's own installer for GeForce NOW sets GFN_VIA_BUA=1
+# (GFN_FROM_BUA=1 in its first version)
 BUA=
-[ "$(type -t dialog 2>/dev/null)" = function ] && BUA=1
+declare -F dialog >/dev/null 2>&1 && BUA=1
+[ -n "${GFN_VIA_BUA:-}${GFN_FROM_BUA:-}" ] && BUA=1
 ask_bua() {   # ask_bua <title> <text>: yes / no on BUA's screen (0 = yes)
     dialog --title "$1" --yesno "$2" 0 0
 }
@@ -184,9 +188,14 @@ try:
     c, n = json.load(open(mine)), json.load(open(new))
 except Exception:
     sys.exit(0)
-# settings_in_list (on/off) became list_entries in 2.0.31: off = GeForce NOW only
-if "list_entries" not in c and c.get("settings_in_list") is False:
-    c["list_entries"] = "app"
+# the two entries at the top of the list: list_app_entry and list_settings_entry
+# (2.0.32), from settings_in_list (before 2.0.31) or list_entries (2.0.31)
+old = str(c.pop("list_entries", "") or "").lower()
+if old in ("both", "app", "settings", "none"):
+    c.setdefault("list_app_entry", old in ("both", "app"))
+    c.setdefault("list_settings_entry", old in ("both", "settings"))
+if c.get("settings_in_list") is False:
+    c.setdefault("list_settings_entry", False)
 c.pop("settings_in_list", None)
 for k, v in n.items():
     if k not in c or k in ("version", "_help"):
@@ -277,10 +286,8 @@ else
 fi
 # Settings > Updates follows the tag this was installed from (GFN_TAG), else main
 if [ -n "$TAG" ]; then echo "tag $TAG" > "$FILES/update-ref"; else rm -f "$FILES/update-ref"; fi
-# GFN_FROM_BUA: BUA's own installer for GeForce NOW sets it (its app's dialog
-# says so too), and BUA's Uninstall then removes the add-on
-[ -n "$BUA" ] && GFN_FROM_BUA=1
-GFN_FROM_BUA="${GFN_FROM_BUA:-}" GFN_SINGLE_LAUNCH="$SINGLE" bash "$FILES/Install-GeForceNOW.sh"
+# GFN_FROM_BUA: installed from BUA (Install-GeForceNOW.sh writes installed-by-bua)
+GFN_FROM_BUA="$BUA" GFN_SINGLE_LAUNCH="$SINGLE" bash "$FILES/Install-GeForceNOW.sh"
 cat "$LOGDIR/gfn-install.log" 2>/dev/null
 [ -f "$FILES/Uninstall-GeForceNOW.sh" ] || fail "GeForce NOW didn't install; see above."
 if [ -x "$FILES/runtime/electron" ]; then

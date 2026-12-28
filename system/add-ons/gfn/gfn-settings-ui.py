@@ -86,23 +86,25 @@ def list_label(v):
     return next((n for k, n, _ in LIST_CHOICES if k == v), "Your library")
 
 
-# what's at the top of EmulationStation's GeForce NOW list ("list_entries")
-ENTRY_CHOICES = ["both", "app", "settings", "none"]
-ENTRY_NAMES = {"both": "GeForce NOW and Settings", "app": "GeForce NOW only", "settings": "Settings only", "none": "Neither"}
-
-
-def entries_now(c):
-    v = str(c.get("list_entries") or "").lower()
-    if v not in ENTRY_CHOICES:
-        v = "app" if c.get("settings_in_list") is False else "both"   # the setting before 2.0.31
-    return v
+# the two entries at the top of EmulationStation's GeForce NOW list
+def entry_switches(c):
+    """(GeForce NOW's own entry, GeForce NOW Settings') shown: list_app_entry and
+    list_settings_entry, both on unless turned off (earlier versions' settings read too)."""
+    old = str(c.get("list_entries") or "").lower()
+    app = old in ("both", "app") if old else True
+    settings = old in ("both", "settings") if old else c.get("settings_in_list", True) is not False
+    if "list_app_entry" in c:
+        app = c.get("list_app_entry") is not False
+    if "list_settings_entry" in c:
+        settings = c.get("list_settings_entry") is not False
+    return app, settings
 
 
 # ---------- the menu ----------
 # the groups down the left, and which settings each one holds (by label)
 SECTION_LAYOUT = [
     ("Game list", ["Game list in EmulationStation", "Update the game list now", "3D game boxes",
-                   "SteamGridDB key (more game art)", "Top of the game list"]),
+                   "SteamGridDB key (more game art)", 'Show "GeForce NOW"', 'Show "GeForce NOW Settings"']),
     ("Streaming", ["Stream resolution", "Frame rate", "Graphics acceleration"]),
     ("Controller", ["Controller in GeForce NOW's menus", "Close the app with View + Menu", "Add games with LB + RB + LT + RT"]),
     ("Add-on", ["Updates (add-on and engine)", "Show the last launch's log", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
@@ -128,7 +130,9 @@ class App:
         self.log_lines, self.log_top = [], 0
         self.app_status = "Checking the app's engine…"
         self.last_dir = "ok"
-        self.update_status = "Checking…"
+        # installed from BUA: BUA updates and uninstalls it, so no Updates or Uninstall here
+        self.bua = os.path.exists(os.path.join(FILES, "installed-by-bua"))
+        self.update_status = "Updated by BUA" if self.bua else "Checking…"
         self.signout_at = 0
         self.quit = False
         self.dirty = True
@@ -136,7 +140,8 @@ class App:
         self._bg = None
         self._logo = None
         threading.Thread(target=self._check_app, daemon=True).start()
-        threading.Thread(target=self._check_updates, daemon=True).start()
+        if not self.bua:
+            threading.Thread(target=self._check_updates, daemon=True).start()
 
     # --- things that take a moment ---
     def _check_app(self):
@@ -256,10 +261,12 @@ class App:
             Item("SteamGridDB key (more game art)", "Set" if str(c.get("steamgriddb_api_key") or "").strip() else "Not set",
                  "Fan-made covers, logos and backgrounds for games NVIDIA has no pictures for. Free key: steamgriddb.com > Preferences > API.",
                  self.open_key, "choose"),
-            Item("Top of the game list", ENTRY_NAMES[entries_now(c)],
-                 "What's listed above the games: GeForce NOW and/or GeForce NOW Settings. "
-                 "(GeForce NOW stays while the list has no games.)",
-                 self.cycle_entries, "toggle"),
+            Item('Show "GeForce NOW"', "On" if entry_switches(c)[0] else "Off",
+                 "GeForce NOW itself, first in the GeForce NOW list. (It stays while the list has no games.)",
+                 lambda: self.toggle_entry("list_app_entry", 0), "toggle"),
+            Item('Show "GeForce NOW Settings"', "On" if entry_switches(c)[1] else "Off",
+                 "These Settings, second in the GeForce NOW list. (They're in F1 > Applications too.)",
+                 lambda: self.toggle_entry("list_settings_entry", 1), "toggle"),
         ]
         out += [
             Item("Stream resolution", RES_NAMES.get(str(c.get("stream_resolution", "auto")).lower(), "Auto"),
@@ -277,18 +284,26 @@ class App:
             Item("Graphics acceleration", "On" if on("gpu_acceleration") else "Off (safe mode)",
                  "Turn off if the picture is black or broken. GeForce NOW turns it off by itself after two graphics crashes.",
                  self.toggle_gpu, "toggle"),
+        ]
+        if not self.bua:
+            out += [
             Item("Updates (add-on and engine)", self.update_status,
                  "An update is out: press A to get it (your settings and sign-in are kept)." if getattr(self, "update_new", False) else
                  "Checked when Settings opens. A gets the newest add-on from GitHub and the newest engine.",
                  lambda: self.run_task("Updates", [sys.executable, os.path.join(FILES, "gfn-update.py")],
                                        after=lambda: (self._check_app(), self._check_updates())), "action"),
+            ]
+        out += [
             Item("Sign out of GeForce NOW", "Press A again to sign out" if time.time() - self.signout_at < 5 else None,
                  "Forgets your NVIDIA sign-in on this machine. You sign in again the next time GeForce NOW opens.",
                  self.sign_out, "action"),
+        ]
+        if not self.bua:
+            out += [
             Item("Uninstall GeForce NOW", None,
                  "Removes GeForce NOW from EmulationStation. You choose what to keep first.",
                  self.open_uninstall, "choose"),
-        ]
+            ]
         out += [
             Item("Show the last launch's log", None, "What happened the last time GeForce NOW was opened.",
                  self.open_log, "action"),
@@ -330,12 +345,15 @@ class App:
         if str(cfg().get("game_list", "library")) != "off":
             self.update_list()
 
-    def cycle_entries(self):
-        i = ENTRY_CHOICES.index(entries_now(cfg()))
-        i = (i - 1) % len(ENTRY_CHOICES) if self.last_dir == "left" else (i + 1) % len(ENTRY_CHOICES)
-        set_cfg("list_entries", ENTRY_CHOICES[i])
-        subprocess.run(["python3", os.path.join(FILES, "Sync-GameList.py"), "--settings-entry"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    def toggle_entry(self, key, i):
+        set_cfg(key, not entry_switches(cfg())[i])
+        # the list changes now; EmulationStation shows it once Settings has closed
+        try:
+            subprocess.Popen(["python3", os.path.join(FILES, "Sync-GameList.py"), "entries"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError:
+            pass
 
     def open_choose(self):
         gl = str(cfg().get("game_list", "library"))
@@ -361,33 +379,34 @@ class App:
 
     # --- uninstalling: the uninstaller's questions as On/Off rows ---
     def uninstall_rows(self):
-        rows = [("app", "Keep your NVIDIA sign-in and the app's engine",
-                 "So a reinstall needs no sign-in or download. Off frees about 300 MB.")]
-        es = "/userdata/system/configs/emulationstation/scripts"
-        if os.path.exists(es + "/system-selected/launchsingle-arm.sh") or os.path.exists(es + "/game-selected/launchsingle-launch.sh"):
-            rows.append(("launchsingle", "Keep Launch Single Game",
-                         "Opens a system's only game straight away, for your other systems too."))
-        rows.append(("settings", "Keep the add-on's settings",
-                     "config.json, so a reinstall keeps your choices."))
-        return rows + [("go", "Uninstall now", "GeForce NOW is removed, then Settings closes."),
-                       ("cancel", "Cancel", "Back to Settings; nothing is changed.")]
+        return [("1", "Keep everything", "Your NVIDIA sign-in, the app's engine and the settings, for a reinstall."),
+                ("2", "Keep the settings only", "Signs you out and removes the app's engine (about 300 MB)."),
+                ("3", "Remove everything", "Nothing of GeForce NOW is left (Launch Single Game is kept)."),
+                ("cancel", "Cancel", "Back to Settings; nothing is changed.")]
 
     def open_uninstall(self):
-        self.un_keep = {"app": True, "launchsingle": True, "settings": True}
         self.un_sel = len(self.uninstall_rows()) - 1   # starts on Cancel
         self.screen = "uninstall"
 
     def uninstall_do(self, what):
         if what == "cancel":
             self.screen = "main"
-        elif what == "go":
-            env = dict(os.environ, GFN_KEEP_APP="yes" if self.un_keep["app"] else "no",
-                       GFN_KEEP_LAUNCHSINGLE="yes" if self.un_keep["launchsingle"] else "no",
-                       GFN_KEEP_SETTINGS="yes" if self.un_keep["settings"] else "no")
-            self._quit_after = True
-            self.run_task("Uninstalling GeForce NOW", ["bash", os.path.join(FILES, "uninstall.sh"), "--from-settings"], env=env)
-        else:
-            self.un_keep[what] = not self.un_keep[what]
+            return
+        # the uninstaller runs on its own a moment after Settings closes (it
+        # removes this program too); what it does goes to the install log
+        log_path = "/userdata/system/logs/gfn-install.log"
+        try:
+            out = open(log_path, "a")
+        except OSError:
+            out = subprocess.DEVNULL
+        try:
+            subprocess.Popen(["bash", "-c", 'sleep 3; exec bash "$0" "$@"', os.path.join(FILES, "uninstall.sh"),
+                              "--from-app", f"--keep={what}"],
+                             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError:
+            self.screen = "main"
+            return
+        self.close()
 
     # --- the SteamGridDB key: typed on a keyboard or picked on screen ---
     KEYS = ["1234567890", "abcdefghij", "klmnopqrst", "uvwxyz"]
@@ -505,7 +524,7 @@ class App:
                 self.un_sel = (self.un_sel - 1) % len(rows)
             elif b == "down":
                 self.un_sel = (self.un_sel + 1) % len(rows)
-            elif b == "ok" or (b in ("left", "right") and rows[self.un_sel][0] not in ("go", "cancel")):
+            elif b == "ok":
                 self.uninstall_do(rows[self.un_sel][0])
             elif b == "back":
                 self.screen = "main"
@@ -666,15 +685,14 @@ class App:
         if name == "Controller":
             return "On" if str(by.get("Controller in GeForce NOW's menus", "")).startswith("On") else "NVIDIA's own"
         if name == "Add-on":
-            return by.get("Updates (add-on and engine)") or ""
+            return by.get("Updates (add-on and engine)") or ("Updated by BUA" if self.bua else "")
         return ""
 
     @staticmethod
     def value_colour(it):
         v = it.value or ""
         return GREEN if v.startswith("On") or (it.kind == "choose" and v != "Not set") \
-            or v.endswith("available") or v.startswith("New engine") \
-            or (it.label == "Top of the game list" and v != "Neither") else DIM
+            or v.endswith("available") or v.startswith("New engine") else DIM
 
     def draw_main(self, im, d):
         self.header(im, d)
@@ -710,7 +728,7 @@ class App:
             name, items = groups[self.section]
             self.sel = min(self.sel, len(items) - 1)
             d.text((rx0, top + self.u(2)), name, font=self.font(self.u(40), True), fill=TEXT)
-            irow = self.u(118)
+            irow = min(self.u(118), (self.H - self.u(150) - (top + self.u(74))) // max(1, len(items)))
             fl, fh, fv = self.font(self.u(32), True), self.font(self.u(22)), self.font(self.u(30), True)
             for i, it in enumerate(items):
                 y = top + self.u(74) + i * irow
@@ -734,7 +752,7 @@ class App:
                     f_name = self.font(size, True)
                 d.text((rx0 + self.u(10), y + self.u(14) + (self.u(32) - size) // 2), self.fit(d, it.label, f_name, room),
                        font=f_name, fill=ink)
-                for j, line in enumerate(self.wrap(d, it.help, fh, rx1 - rx0 - self.u(60))):
+                for j, line in enumerate(self.wrap(d, it.help, fh, rx1 - rx0 - self.u(60), 2 if irow >= self.u(112) else 1)):
                     d.text((rx0 + self.u(10), y + self.u(54) + j * self.u(28)), line, font=fh, fill=DIM)
         else:
             d.text((rx0, top + self.u(2)), "Close Settings", font=self.font(self.u(40), True), fill=TEXT)
@@ -786,22 +804,18 @@ class App:
         w, h = self.u(1100), self.u(150) + len(rows) * row + self.u(90)
         d, x0, y0 = self.panel(im, w, h)
         d.text((x0 + self.u(50), y0 + self.u(46)), "Uninstall GeForce NOW", font=self.font(self.u(40), True), fill=TEXT)
-        d.text((x0 + self.u(50), y0 + self.u(100)), "Choose what to keep, then Uninstall now.", font=self.font(self.u(24)), fill=DIM)
+        d.text((x0 + self.u(50), y0 + self.u(100)), "Choose what to keep. Settings closes and GeForce NOW is removed.", font=self.font(self.u(24)), fill=DIM)
         for i, (k, name, help_) in enumerate(rows):
             y = y0 + self.u(150) + i * row
             sel = i == self.un_sel
             if sel:
                 d.rounded_rectangle((x0 + self.u(30), y, x0 + w - self.u(30), y + row - self.u(10)), radius=self.u(10),
-                                    fill=(70, 26, 20) if k == "go" else (34, 48, 18))
-            name_col = (235, 120, 100) if k == "go" else TEXT
+                                    fill=(70, 26, 20) if k == "3" else (34, 48, 18))
+            name_col = (235, 120, 100) if k == "3" else TEXT
             d.text((x0 + self.u(60), y + self.u(12)), name, font=self.font(self.u(32), True), fill=name_col)
             d.text((x0 + self.u(60), y + self.u(52)), self.fit(d, help_, self.font(self.u(22)), w - self.u(300)),
                    font=self.font(self.u(22)), fill=DIM)
-            if k not in ("go", "cancel"):
-                keep = self.un_keep.get(k, True)
-                d.text((x0 + w - self.u(60), y + (row - self.u(10)) // 2), "On" if keep else "Off",
-                       font=self.font(self.u(30), True), fill=GREEN if keep else DIM, anchor="rm")
-        d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Change / choose      B  Back",
+        d.text((x0 + self.u(50), y0 + h - self.u(58)), "A  Choose      B  Back",
                font=self.font(self.u(24)), fill=DIM)
 
     def draw_key(self, im):
@@ -1026,7 +1040,7 @@ def shots(outdir, size=(1920, 1080)):
     a.draw().save(os.path.join(outdir, "6-key.png"))
     a.screen = "main"
     a.focus, a.section, a.sel = "items", 3, 3
-    a.open_uninstall(); a.un_keep["settings"] = False; a.un_sel = 0
+    a.open_uninstall(); a.un_sel = 0
     a.draw().save(os.path.join(outdir, "7-uninstall.png"))
     a.screen = "main"
     a.open_log()

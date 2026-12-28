@@ -154,8 +154,9 @@ GAMELIST_EOF
 fi
 # the entry's picture (screenshot/thumbnail): the cloud icon, square, fits the tile
 cp -f "$FILES/gfn-icon.png" "$ROMS/images/gfn.png"
-# GeForce NOW Settings, second in the list (unless turned off in Settings)
-GFN_ES_RELOAD=http://127.0.0.1:1/none python3 "$FILES/Sync-GameList.py" --settings-entry >/dev/null 2>&1 || true
+# GeForce NOW's and GeForce NOW Settings' own entries, as Settings' switches
+# say, so updates and reinstalls keep the choice (no wait, no reload here)
+GFN_ENTRIES_WAIT=0 GFN_ES_RELOAD=http://127.0.0.1:1/none python3 "$FILES/Sync-GameList.py" entries >/dev/null 2>&1 || true
 
 # launch-single-game allow-list (only when it was chosen)
 if [ "$SINGLE" != yes ]; then
@@ -506,11 +507,18 @@ chmod +x "$FILES/Uninstall-GeForceNOW.sh"
 # GeForce NOW and GeForce NOW Settings. Uninstalling is in Settings
 # (Uninstall GeForce NOW), so there's no Uninstaller shortcut; one an
 # earlier version added goes.
-# Installed from Batocera Unofficial Add-ons (BUA): remembered, so the
-# closing message points to BUA's Uninstall.
-[ -n "$GFN_FROM_BUA" ] && : > "$FILES/installed-from-bua"
+# Installed from Batocera Unofficial Add-ons (BUA): BUA updates and uninstalls
+# it, so Settings has no Updates or Uninstall. Remembered in installed-by-bua,
+# so the add-on's own updates keep it; installing by hand from a terminal
+# (no GFN_NO_UPDATE_CHECK, which only the add-on's updater sets) takes it away.
+[ -f "$FILES/installed-from-bua" ] && mv -f "$FILES/installed-from-bua" "$FILES/installed-by-bua"   # its name before 2.0.32
+if [ -n "$GFN_FROM_BUA" ]; then
+    : > "$FILES/installed-by-bua"
+elif [ -z "$GFN_NO_UPDATE_CHECK" ]; then
+    rm -f "$FILES/installed-by-bua"
+fi
 FROM_BUA=
-[ -f "$FILES/installed-from-bua" ] && FROM_BUA=1
+[ -f "$FILES/installed-by-bua" ] && FROM_BUA=1
 SHORTCUTS="gfn-geforce-now.desktop gfn-settings.desktop"
 SHORTCUT_NAMES='"GeForce NOW" and "GeForce NOW Settings"'
 rm -f "$APPS/gfn-uninstall.desktop" "$SYSAPPS/gfn-uninstall.desktop" "$DESK_APPS/gfn-uninstall.desktop" 2>/dev/null

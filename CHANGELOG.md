@@ -2,6 +2,16 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.32
+
+Brings GeForce NOW in line with Xbox Cloud Gaming 1.3.9 to 1.3.12.
+
+- **A BUA install is recognised and remembered.** The installer knows Batocera Unofficial Add-ons is running it: its app's `dialog` is a shell function, or BUA's installer sets `GFN_VIA_BUA=1`. It then writes `installed-by-bua`, which was `installed-from-bua` before and is renamed on update. The add-on's own updates keep it; installing by hand from a terminal removes it.
+- **BUA installs leave updates to BUA.** Settings has no Updates row and doesn't check for updates. The updater does nothing and drops any staged update, so the add-on doesn't have two updaters. The Add-on group says "Updated by BUA".
+- **Uninstall GeForce NOW has four choices:** Keep everything, Keep the settings only, Remove everything, and Cancel (where it starts). Settings closes and the uninstaller runs on its own a moment later (`uninstall.sh --from-app --keep=1|2|3`), writing to the install log. Launch Single Game is kept. It's hidden for BUA installs, which uninstall from BUA.
+- **Two switches for the list entries:** Settings > Game list > Show "GeForce NOW" and Show "GeForce NOW Settings". They replace 2.0.31's four-way choice, and that choice carries over, as does the older "Settings in the game list" off. GeForce NOW stays while the list has no games; with the game list Off, Settings stays if its switch is on. The list changes at once, and EmulationStation reloads it once Settings has closed (the new `Sync-GameList.py entries`). Updates and reinstalls keep the choice.
+- In Settings, a group of six fits on screen (the Game list group).
+
 ## 2.0.31
 
 - **Choose what's at the top of the game list.** Settings > Game list > **Top of the game list**: GeForce NOW and Settings (the default), GeForce NOW only, Settings only, or Neither (just the games). It replaces "Show Settings in the game list". If you had that off, you get GeForce NOW only. GeForce NOW stays while the list has no games (for example with the game list Off), so the system never disappears from the carousel. Updates keep your choice.
