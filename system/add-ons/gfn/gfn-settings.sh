@@ -95,8 +95,7 @@ $upd
   10  Show the last launch's log
   11  Show "GeForce NOW" in the list:   $([ "$lae" = false ] && echo off || echo on)
   15  Show "GeForce NOW Settings":      $([ "$lse" = false ] && echo off || echo on)
-  16  Save logs for help (a zip in the share folder, no sign-in details)
-  17  Report a problem (your logs become a GitHub issue; no GitHub account needed)
+  16  Report a problem (your logs become a GitHub issue; no GitHub account needed)
   12  SteamGridDB key (more game art):  $([ -n "$sgk" ] && echo set || echo not set)
   13  Sign out of GeForce NOW
 $uni
@@ -162,10 +161,6 @@ MENU
             read -r -p "Press Enter to go back. " _
             ;;
         16)
-            echo; n="$(python3 "$FILES/gfn-support-logs.py")" && echo "   Saved: /userdata/$n (the share folder). Send it to the developer." || echo "   Couldn't save the logs."
-            echo; read -r -p "Press Enter to go back. " _
-            ;;
-        17)
             echo
             if ! r="$(python3 "$FILES/gfn-report.py" --ready 2>&1)"; then echo "   $r"; read -r -p "Press Enter to go back. " _; continue; fi
             if [ "$r" != true ]; then echo "   Not available yet: sending logs isn't set up yet. Please try again another day."; read -r -p "Press Enter to go back. " _; continue; fi

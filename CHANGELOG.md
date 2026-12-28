@@ -11,7 +11,8 @@ Every version of the GeForce NOW add-on for Batocera and HippOS. Install or upda
   - Logins, tokens, sign-in codes, email, IP and MAC addresses are blanked first.
   - What's sent: the end of the add-on's logs (the app, install, game list, boot and engine logs, and Batocera's es_launch log), plus the system, CPU, graphics, memory, engine and the add-on's main choices.
   - Up to 5 a day per computer.
-- The text-mode Settings' option 17 does the same in the terminal.
+- The text-mode Settings' option 16 does the same in the terminal.
+- **Save logs for help is gone.** Report a problem sends the logs now, so the zip isn't needed; updating removes its helper.
 - The add-on's 2.0.34 report window (`--report`, `--gfn-report`) is gone.
 
 ## 2.0.34

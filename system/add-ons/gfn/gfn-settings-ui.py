@@ -107,7 +107,7 @@ SECTION_LAYOUT = [
                    "SteamGridDB key (more game art)", 'Show "GeForce NOW"', 'Show "GeForce NOW Settings"']),
     ("Streaming", ["Stream resolution", "Frame rate", "Graphics acceleration"]),
     ("Controller", ["Controller in GeForce NOW's menus", "Close the app with View + Menu", "Add games with LB + RB + LT + RT"]),
-    ("Add-on", ["Updates (add-on and engine)", "Report a problem", "Show the last launch's log", "Save logs for help", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
+    ("Add-on", ["Updates (add-on and engine)", "Report a problem", "Show the last launch's log", "Sign out of GeForce NOW", "Uninstall GeForce NOW"]),
 ]
 
 
@@ -310,9 +310,6 @@ class App:
             Item("Report a problem", None,
                  "Your logs become an issue on the add-on's GitHub page. No GitHub account needed.",
                  self.open_report, "choose"),
-            Item("Save logs for help", getattr(self, "logs_status", None),
-                 "Only saves the logs, settings and machine details (no sign-in details) as one zip in the share folder.",
-                 self.save_logs, "action"),
         ]
         return out
 
@@ -428,21 +425,6 @@ class App:
                 self.rep_step = "review" if self.rep_data else "form"
             elif b == "back":
                 self.rep_step = "form"
-
-    def save_logs(self):
-        self.logs_status = "Saving…"
-        self.dirty = True
-
-        def go():
-            try:
-                r = subprocess.run([sys.executable, os.path.join(FILES, "gfn-support-logs.py")],
-                                   capture_output=True, text=True, timeout=60)
-                name = r.stdout.strip()
-                self.logs_status = f"Saved: {name}" if r.returncode == 0 and name else "Couldn't save"
-            except Exception:
-                self.logs_status = "Couldn't save"
-            self.dirty = True
-        threading.Thread(target=go, daemon=True).start()
 
     def toggle(self, key):
         set_cfg(key, not on(key))
@@ -863,7 +845,7 @@ class App:
     def value_colour(it):
         v = it.value or ""
         return GREEN if v.startswith("On") or (it.kind == "choose" and v != "Not set") \
-            or v.endswith("available") or v.startswith("New engine") or v.startswith("Saved:") else DIM
+            or v.endswith("available") or v.startswith("New engine") else DIM
 
     def draw_main(self, im, d):
         self.header(im, d)
