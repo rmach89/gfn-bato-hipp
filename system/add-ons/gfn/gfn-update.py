@@ -181,6 +181,16 @@ def apply():
 
 
 def main():
+    # installed from BUA (Batocera Unofficial Add-ons): BUA's Updater updates
+    # it, so the add-on doesn't update itself (two updaters would fight)
+    if os.path.exists(os.path.join(FILES, "installed-by-bua")):
+        if "--apply" in sys.argv[1:]:
+            shutil.rmtree(STAGED, ignore_errors=True)
+        if "--check" in sys.argv[1:]:
+            print(json.dumps({"bua": True}))
+        else:
+            say("Installed from BUA: BUA's Updater updates GeForce NOW, so nothing was done here.")
+        return 0
     if "--apply" in sys.argv[1:]:
         return apply()
     have = version_here()

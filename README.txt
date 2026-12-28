@@ -98,7 +98,7 @@ GeForce NOW isn't in BUA's app menu yet: install it with the command under [Inst
 - **BUA's libraries stay out of the app:** the engine needs one printing library Batocera doesn't have. If BUA has a copy for your machine, the app borrows only that file. Otherwise it uses its own do-nothing stand-in. BUA's other shared libraries (its own Wayland, GTK and video-decoding files) are never loaded in front of Batocera's, so they can't break the picture or hardware decoding.
 - **BUA Doctor leaves it alone:** the add-on's service, F1 shortcuts and system file all point at files that exist, so BUA Doctor's clean-ups don't flag them. If the add-on's folder is ever deleted by hand, BUA Doctor's "removed add-on" fixes tidy up what's left.
 - **Batocera 44 (Wayland):** the app opens full screen by itself, so it needs no BUA window rule.
-- **Installed from BUA, BUA removes it:** uninstall it from BUA (GeForce NOW Settings > Uninstall GeForce NOW works too).
+- **Installed from BUA, BUA updates and removes it:** Settings has no Updates or Uninstall then (two updaters would fight), and the add-on doesn't update itself. It remembers this in `installed-by-bua`, which the add-on's own updates keep. Installing by hand from a terminal takes it away.
 - **Follows BUA's add-on rules:** it passes BUA's automatic checks. When custom.sh is needed (old Batocera without services), the add-on only adds its own line and never rewrites the file. The uninstaller removes everything the installer added. When run from BUA's app, the uninstaller asks its questions there, takes BUA's no-questions uninstall (`--ignore-warning`), and tells BUA when you said No. Ready to list as: install `curl -L https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`, uninstall `curl -Ls https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/system/add-ons/gfn/uninstall.sh | bash`, category Game Utilities.
 - **Amazon Luna and Greenlight from BUA** are separate apps (Chrome and an AppImage). They don't share an engine with GeForce NOW, and they don't interfere with it.
 
@@ -166,7 +166,7 @@ Everything lives in `/userdata/system/add-ons/gfn`; the system only gets links t
 | `launchbox`, `launchbox_refresh_days` | box art, logos, dates and ratings from the LaunchBox Games Database (on), fetched again every 14 days |
 | `exit_combo`, `exit_hold_seconds` | the View + Menu exit |
 | `steamgriddb_api_key` | your free SteamGridDB key (empty = SteamGridDB not used) |
-| `list_entries` | What's at the top of EmulationStation's GeForce NOW list: `both` (GeForce NOW, then GeForce NOW Settings; the default), `app` (GeForce NOW only), `settings` (Settings only) or `none` (just the games). GeForce NOW stays while the list has no games, so the system is never empty |
+| `list_app_entry` / `list_settings_entry` | The GeForce NOW and GeForce NOW Settings entries at the top of EmulationStation's GeForce NOW list (both `true` by default; Settings > Game list's two switches). GeForce NOW stays while the list has no games, so the system is never empty; with the game list Off, Settings stays if its switch is on |
 | `display` | `auto` (Wayland when the system runs it, else X11), `wayland` or `x11` |
 | `engine_download`, `electron_version` | download the engine when no Electron is already here (on); the version to download (empty = the newest) |
 
@@ -188,7 +188,7 @@ Tried it? Let us know in an [issue](https://github.com/rmach89/gfn-bato-hipp/iss
 
 ## Uninstall
 
-GeForce NOW Settings → **Uninstall GeForce NOW**. It shows what to keep before anything is removed: your NVIDIA sign-in and the app's engine, Launch Single Game, and the add-on's settings. It starts on Cancel. There's no Uninstaller shortcut in F1 → Applications (or HippOS's Start menu): it's in Settings instead. Installed from BUA? Uninstall it from BUA.
+GeForce NOW Settings → Add-on → **Uninstall GeForce NOW**: Keep everything (your NVIDIA sign-in, the app's engine and the settings), Keep the settings only, Remove everything, or Cancel (where it starts). Settings closes and GeForce NOW is removed a moment later; what happened goes to `/userdata/system/logs/gfn-install.log`. Launch Single Game is kept. Installed from BUA? Uninstall it from BUA. There's no Uninstaller shortcut in F1 → Applications (or HippOS's Start menu).
 
 From a terminal: `bash /userdata/system/add-ons/gfn/uninstall.sh` asks the same questions (and offers to remove NVIDIA's Flatpak app, if 1.x left it). `--all` removes everything without asking.
 

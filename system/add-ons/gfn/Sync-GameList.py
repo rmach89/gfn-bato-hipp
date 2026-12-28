@@ -11,6 +11,9 @@ into that game in NVIDIA's GeForce NOW app.
                              account with the game needed)
   Sync-GameList.py library_free  your library plus every free-to-play game
   Sync-GameList.py off       back to the single "GeForce NOW" entry
+  Sync-GameList.py entries   just GeForce NOW's and Settings' own entries, as
+                             Settings' switches say (then waits for Settings
+                             and the app to close, and reloads the games)
 The games you pick are in every list but "off".
   Sync-GameList.py          whatever config.json's "game_list" says
   Sync-GameList.py --if-due  the same, but only when the list is older than
@@ -73,7 +76,7 @@ MODES = ("library", "picked", "all", "free", "library_free", "off")
 OLD_MODES = {"nvidia": "free", "library_nvidia": "library_free", "nvidia_free": "free", "library_nvidia_free": "library_free"}
 DASHBOARD = "./GeForce NOW.gfn"
 PINNED = " GeForce NOW"   # a space first: it sorts before every letter, number and symbol
-# the add-on's Settings, second in the list ("list_entries" in config.json).
+# the add-on's Settings, second in the list ("list_settings_entry" in config.json).
 # Its file starts with "_" so Launch Single Game doesn't count it as a game.
 SETTINGS_FILE = "_GeForce NOW Settings.gfn"
 SETTINGS_PATH = "./" + SETTINGS_FILE
@@ -1084,65 +1087,22 @@ def pin_first(g):
         n.text = " " + (n.text or "GeForce NOW").strip()
 
 
-def list_entries():
-    """What's at the top of the list: both, app (GeForce NOW only), settings (Settings only) or none."""
+def entry_switches():
+    """Settings > Game list's two switches: GeForce NOW's own entry and GeForce NOW
+    Settings' (config.json: list_app_entry, list_settings_entry; both on unless
+    turned off). Earlier versions' settings are read too."""
     c = cfg()
-    v = str(c.get("list_entries") or "").lower()
-    if v not in ("both", "app", "settings", "none"):
-        v = "app" if c.get("settings_in_list") is False else "both"   # the setting before 2.0.31
-    return v
+    old = str(c.get("list_entries") or "").lower()   # 2.0.31: both / app / settings / none
+    app = old in ("", "both", "app") if old else True
+    settings = old in ("both", "settings") if old else c.get("settings_in_list", True) is not False
+    if "list_app_entry" in c:
+        app = c.get("list_app_entry") is not False
+    if "list_settings_entry" in c:
+        settings = c.get("list_settings_entry") is not False
+    return app, settings
 
 
-def place_app(root):
-    """GeForce NOW itself first in the list, or gone, as config.json says. It
-    stays when the list has no games, so the system is never empty (and
-    Launch Single Game still opens it from the carousel)."""
-    has_games = any((g.findtext("path") or "") not in (DASHBOARD, SETTINGS_PATH) for g in root.findall("game"))
-    show = list_entries() in ("both", "app") or not has_games
-    f = os.path.join(ROMS, DASHBOARD[2:])
-    if show:
-        if not os.path.exists(f):
-            write_atomic(f, "Placeholder for GeForce NOW. Launching it opens the GeForce NOW app.\n")
-        if not any((g.findtext("path") or "") == DASHBOARD for g in root.findall("game")):
-            try:
-                g = ET.parse(os.path.join(FILES, "gamelist.xml")).getroot().find("game")
-                pin_first(g)
-                root.insert(0, g)
-            except Exception:
-                pass
-        return
-    for g in list(root.findall("game")):
-        if (g.findtext("path") or "") == DASHBOARD:
-            root.remove(g)
-    try:
-        os.remove(f)
-    except OSError:
-        pass
-
-
-def place_settings(root):
-    """GeForce NOW Settings as the second entry, or gone, as config.json says."""
-    on = list_entries() in ("both", "settings")
-    for g in list(root.findall("game")):
-        if (g.findtext("path") or "") == SETTINGS_PATH:
-            root.remove(g)
-    f = os.path.join(ROMS, SETTINGS_FILE)
-    if not on:
-        for p in (f, os.path.join(IMAGES, "gfn-settings.png")):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
-        return
-    try:
-        if not os.path.exists(f):
-            write_atomic(f, json.dumps({"open": "settings"}) + "\n")
-        icon = os.path.join(IMAGES, "gfn-settings.png")
-        if not os.path.exists(icon):
-            os.makedirs(IMAGES, exist_ok=True)
-            shutil.copyfile(os.path.join(FILES, "gfn-settings-icon.png"), icon)
-    except OSError:
-        return
+def settings_entry():
     g = ET.Element("game")
     sub(g, "path", SETTINGS_PATH)
     sub(g, "name", SETTINGS_NAME)
@@ -1150,20 +1110,103 @@ def place_settings(root):
     sub(g, "desc", "The add-on's settings: stream resolution and frame rate, the controller in "
         "GeForce NOW's menus, which games are listed here, 3D boxes, closing the app with View + Menu, "
         "updates and signing out.\n\n"
-        "To hide this entry: GeForce NOW Settings > Game list > Top of the game list.")
+        "To hide this entry: GeForce NOW Settings > Game list > Show \"GeForce NOW Settings\".")
     sub(g, "image", "./images/gfn-settings.png")
     sub(g, "thumbnail", "./images/gfn-settings.png")
     sub(g, "developer", "GeForce NOW add-on")
     sub(g, "genre", "Settings")
-    # right after GeForce NOW itself
-    games = root.findall("game")
-    at = next((i + 1 for i, x in enumerate(games) if (x.findtext("path") or "") == DASHBOARD), 0)
-    root.insert(at, g)
+    return g
+
+
+# what the two entries' files hold (Launch-GeForceNOW.sh opens Settings for {"open": "settings"})
+OWN_FILES = {DASHBOARD: "Placeholder for GeForce NOW. Launching it opens the GeForce NOW app.\n",
+             SETTINGS_PATH: json.dumps({"open": "settings"}) + "\n"}
+
+
+def own_entries(root):
+    """GeForce NOW's own two entries, each in the list or not as Settings' switches
+    say. GeForce NOW's own entry stays while no games are listed: with nothing in
+    it, EmulationStation would hide the whole GeForce NOW system (and Launch Single
+    Game still opens it from the carousel). With the game list Off, the Settings
+    entry stays if its switch is on."""
+    show_app, show_settings = entry_switches()
+    games = any((g.findtext("path") or "") not in OWN_FILES for g in root.findall("game"))
+    want = {DASHBOARD: show_app or not games, SETTINGS_PATH: show_settings}
+    for p in (DASHBOARD, SETTINGS_PATH):
+        f = os.path.join(ROMS, p[2:])
+        for g in list(root.findall("game")):
+            if (g.findtext("path") or "") == p and (not want[p] or p == SETTINGS_PATH):
+                root.remove(g)     # (Settings' entry is written fresh each time)
+        if not want[p]:
+            for x in (f,) + ((os.path.join(IMAGES, "gfn-settings.png"),) if p == SETTINGS_PATH else ()):
+                try:
+                    os.remove(x)
+                except OSError:
+                    pass
+            continue
+        try:
+            if not os.path.exists(f):
+                write_atomic(f, OWN_FILES[p])
+        except OSError as e:
+            log(f"Couldn't write {p[2:]} ({e})")
+            continue
+        if p == DASHBOARD:
+            if not any((g.findtext("path") or "") == DASHBOARD for g in root.findall("game")):
+                try:
+                    g = ET.parse(os.path.join(FILES, "gamelist.xml")).getroot().find("game")
+                    pin_first(g)
+                    root.insert(0, g)
+                except Exception:
+                    pass
+        else:
+            try:
+                icon = os.path.join(IMAGES, "gfn-settings.png")
+                if not os.path.exists(icon):
+                    os.makedirs(IMAGES, exist_ok=True)
+                    shutil.copyfile(os.path.join(FILES, "gfn-settings-icon.png"), icon)
+            except OSError:
+                pass
+            games_now = root.findall("game")
+            at = next((i + 1 for i, x in enumerate(games_now) if (x.findtext("path") or "") == DASHBOARD), 0)
+            root.insert(at, settings_entry())
+
+
+def settings_open():
+    """GeForce NOW Settings (or its text version) is on screen."""
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                c = f.read()
+        except OSError:
+            continue
+        # a program running one of those files (not just any command line
+        # that mentions them)
+        if any(os.path.basename(x) in (b"gfn-settings-ui.py", b"gfn-settings.sh") for x in c.split(b"\0")[:3]):
+            return True
+    return False
+
+
+def apply_entries():
+    """Settings showed or hid the two entries: just those, then EmulationStation
+    reloads its games once Settings and the app have closed (the lock is let go
+    first). GFN_ENTRIES_WAIT=0 (the installer): no wait."""
+    write_gamelist(load_gamelist())
+    open(CHANGED, "w").write("entries\n")
+    lock = globals().get("_lock")
+    if lock:
+        lock.close()
+    for _ in range(int(os.environ.get("GFN_ENTRIES_WAIT", "3600"))):
+        if not settings_open() and not app_running():
+            break
+        time.sleep(1)
+    reload_es()
+    return 0
 
 
 def write_gamelist(root):
-    place_app(root)
-    place_settings(root)
+    own_entries(root)
     if hasattr(ET, "indent"):
         ET.indent(root, "  ")
     write_atomic(GAMELIST, '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n")
@@ -1367,12 +1410,9 @@ def main():
     state = read_json(STATE, {})
     state.setdefault("games", {})
     os.makedirs(IMAGES, exist_ok=True)
-    if "--settings-entry" in args:
-        # just the entries at the top (GeForce NOW and Settings, shown or hidden), the rest as it is
-        write_gamelist(load_gamelist())
-        open(CHANGED, "w").write("settings\n")
-        reload_es()
-        return 0
+    if "entries" in args or "--settings-entry" in args:
+        # just the two entries at the top (GeForce NOW and Settings, shown or hidden)
+        return apply_entries()
     if "--if-due" in args:
         days = float(c.get("game_list_refresh_days", 3) or 3)
         # your library: each time the app closes (it's read from the app's own
