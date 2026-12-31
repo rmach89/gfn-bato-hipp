@@ -2,6 +2,10 @@
 
 Every version of the GeForce NOW add-on for Batocera and HippOS. Install or update with `curl -fsSL https://raw.githubusercontent.com/rmach89/gfn-bato-hipp/main/install.sh | bash`.
 
+## 2.0.36
+
+- **Report a problem can also say you tested something.** "What is it about?" at the top has three choices: Something is wrong, I tested this: it works, and I tested this: not right. A test's title starts with "Test (works)" or "Test (not right)". The text-mode Settings asks the same.
+
 ## 2.0.35
 
 - **Report a problem needs no GitHub account now.** Your logs go to the relay rmach89's add-ons share (`ps5bato/relay`), which opens the issue on this project's GitHub, the same way Amazon Luna's Send to the developer does. This replaces 2.0.34's GitHub page in the GeForce NOW window, which asked you to sign in to GitHub.

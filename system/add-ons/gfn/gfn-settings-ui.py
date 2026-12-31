@@ -328,6 +328,7 @@ class App:
 
     def open_report(self):
         self.rep_fields = {"title": "", "what": ""}
+        self.rep_kind = 0             # which of gfn-report.py's KINDS
         self.rep_data, self.rep_msg, self.rep_issue = None, "", None
         self.rep_sel, self.rep_top = 0, 0
         self.rep_step = "checking"
@@ -345,15 +346,18 @@ class App:
         threading.Thread(target=go, daemon=True).start()
 
     def report_rows(self):
-        return [("title", "Title", self.rep_fields["title"] or "A few words, for example: A game won't start"),
-                ("what", "What happened?", self.rep_fields["what"] or "What did you do, and in which game? You can leave this empty."),
+        kinds, test = self.report_mod().KINDS, self.rep_kind > 0
+        return [("kind", "What is it about?", f"‹  {kinds[self.rep_kind][0]}  ›"),
+                ("title", "Title", self.rep_fields["title"] or ("What did you test?" if test else "A few words, for example: A game won't start")),
+                ("what", "How did it go?" if test else "What happened?",
+                 self.rep_fields["what"] or "What did you do, and in which game? You can leave this empty."),
                 ("next", "Next", "Collects the logs and shows everything that will be sent."),
                 ("cancel", "Cancel", "Back to Settings; nothing is sent.")]
 
     def report_next(self):
         if not self.rep_fields["title"]:
             self.rep_msg = "Give it a short title."
-            self.rep_sel = 0
+            self.rep_sel = 1
             return
         self.rep_step, self.rep_msg = "collecting", ""
         self.dirty = True
@@ -361,7 +365,7 @@ class App:
         def go():
             try:
                 m = self.report_mod()
-                self.rep_data = m.message(self.rep_fields["title"], self.rep_fields["what"], m.collect())
+                self.rep_data = m.message(m.KINDS[self.rep_kind][1] + self.rep_fields["title"], self.rep_fields["what"], m.collect())
                 self.rep_lines = m.preview(self.rep_data).split("\n")
                 self.rep_top, self.rep_step = 0, "review"
             except Exception as e:
@@ -397,13 +401,17 @@ class App:
                 self.rep_sel = (self.rep_sel + 1) % len(rows)
             elif b == "ok":
                 k = rows[self.rep_sel][0]
-                if k in ("title", "what"):
+                if k == "kind":
+                    self.rep_kind = (self.rep_kind + 1) % len(self.report_mod().KINDS)
+                elif k in ("title", "what"):
                     self.rep_msg = ""
                     self.open_text(k)
                 elif k == "next":
                     self.report_next()
                 else:
                     self.screen = "main"
+            elif b in ("left", "right") and rows[self.rep_sel][0] == "kind":
+                self.rep_kind = (self.rep_kind + (1 if b == "right" else -1)) % len(self.report_mod().KINDS)
             elif b == "back":
                 self.screen = "main"
         elif st == "review":
@@ -544,7 +552,7 @@ class App:
         self.screen = "key"
 
     def key_limit(self):
-        return {"title": 80, "what": 2000}.get(getattr(self, "key_mode", "sgdb"), 64)
+        return {"title": 62, "what": 2000}.get(getattr(self, "key_mode", "sgdb"), 64)
 
     def key_accepts(self, ch):
         if getattr(self, "key_mode", "sgdb") == "sgdb":
@@ -1045,7 +1053,7 @@ class App:
                 if sel:
                     d.rounded_rectangle((fx - self.u(20), y, x0 + w - self.u(30), y + rh - self.u(10)), radius=self.u(10), fill=(34, 48, 18))
                 d.text((fx, y + self.u(10)), name, font=f30b, fill=TEXT)
-                filled = (k == "title" and self.rep_fields["title"]) or (k == "what" and self.rep_fields["what"])
+                filled = k == "kind" or (k == "title" and self.rep_fields["title"]) or (k == "what" and self.rep_fields["what"])
                 d.text((fx, y + self.u(50)), self.fit(d, val, f22, fw - self.u(20)), font=f22, fill=TEXT if filled else DIM)
                 y += rh
             if self.rep_msg:

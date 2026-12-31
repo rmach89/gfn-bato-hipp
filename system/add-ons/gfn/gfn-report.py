@@ -24,6 +24,9 @@ RELAY = "https://ps5bato-log-relay.rmachnowski2000.workers.dev/"
 SHORT_NAME = "geforce-now"          # its /geforce-now/ready address on the relay
 MAX_LOGS = 6                        # the relay takes six logs
 MAX_TOTAL = 55000                   # and about this many characters in all
+# what a report is about, and what its title starts with
+KINDS = [("Something is wrong", ""), ("I tested this: it works", "Test (works): "),
+         ("I tested this: not right", "Test (not right): ")]
 PER_DAY = 5                         # the relay's own limit, kept here too
 PENDING = os.environ.get("GFN_REPORT_FILE", "/tmp/gfn-report.json")
 SENT_LOG = os.path.join(FILES, "reports-sent.json")

@@ -166,8 +166,12 @@ MENU
             if [ "$r" != true ]; then echo "   Not available yet: sending logs isn't set up yet. Please try again another day."; read -r -p "Press Enter to go back. " _; continue; fi
             echo "   For problems with the add-on itself (installing, signing in, the controller, Settings, the game list)."
             echo "   A game that lags or looks wrong while it streams is up to GeForce NOW and can't be fixed here."
+            echo "   1  Something is wrong    2  I tested this: it works    3  I tested this: not right"
+            read -r -p "   What is it about? [1] " k
+            case "$k" in 2) k="Test (works): " ;; 3) k="Test (not right): " ;; *) k="" ;; esac
             read -r -p "   Title (a few words): " t
             [ -n "$t" ] || { echo "   Nothing sent."; read -r -p "Press Enter to go back. " _; continue; }
+            t="$k$t"
             read -r -p "   What happened? (you can leave this empty): " w
             echo; echo "   This is everything that will be sent (logins, tokens, email, IP and MAC addresses blanked)."
             echo "   It becomes a public issue on GitHub."; echo
